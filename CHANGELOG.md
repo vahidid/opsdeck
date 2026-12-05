@@ -3,7 +3,7 @@
 All notable changes to opsdeck. Versions follow [semantic versioning](https://semantic-version.org);
 each release's section becomes its notes on GitHub.
 
-## [Unreleased]
+## [1.2.2] — 2026-12-05
 
 ### Fixed
 

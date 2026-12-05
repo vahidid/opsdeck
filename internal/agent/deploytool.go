@@ -81,6 +81,9 @@ func toolDeploy() Tool {
 					if err != nil {
 						return "", err
 					}
+					if ts == nil {
+						ts = []deployx.Target{}
+					}
 					setView(ctx, map[string]any{"kind": "deploy", "platform": r.Name, "targets": ts})
 					return formatTargets(r, info, ts), nil
 				}), nil

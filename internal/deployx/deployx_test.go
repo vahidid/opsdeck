@@ -3,6 +3,7 @@ package deployx
 import (
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -371,5 +372,21 @@ func TestFormatAndManages(t *testing.T) {
 	s := Format(Target{Name: "shop", Type: "application", Status: "Healthy", Sync: "OutOfSync", Where: "in-cluster / shop", Revision: "0123456789abcdef0123456789abcdef01234567", Message: "a\n b"})
 	if s != "shop [application] Healthy, OutOfSync on in-cluster / shop rev 01234567 — a b" {
 		t.Fatalf("format: %s", s)
+	}
+}
+
+func TestDetailMarshalEmptySlices(t *testing.T) {
+	raw, err := json.Marshal(Detail{Target: Target{ID: "1", Name: "shop"}})
+	if err != nil {
+		t.Fatalf("marshal detail: %v", err)
+	}
+	s := string(raw)
+	for _, want := range []string{`"services":[]`, `"history":[]`, `"actions":[]`} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("expected %s in %s", want, s)
+		}
+	}
+	if strings.Contains(s, ":null") {
+		t.Fatalf("unexpected null slice in %s", s)
 	}
 }

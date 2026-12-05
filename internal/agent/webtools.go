@@ -150,6 +150,9 @@ func toolWebSearch() Tool {
 				if err != nil {
 					return "", err
 				}
+				if results == nil {
+					results = []searchResult{}
+				}
 				setView(ctx, map[string]any{"kind": "search", "query": q, "backend": backend, "results": results})
 				if len(results) == 0 {
 					return "No results for: " + q, nil

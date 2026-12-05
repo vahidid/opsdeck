@@ -83,15 +83,16 @@ function outputSummary(item: ToolItem): string {
   const r = item.result;
   if (!r?.output) return "";
   const v = r.view;
-  if (v?.kind === "search") return `${v.results.length} results`;
+  // Sessions saved by older releases can hold null instead of [] in a view.
+  if (v?.kind === "search") return `${(v.results ?? []).length} results`;
   if (v?.kind === "page") return v.title || v.final;
   if (v?.kind === "http") return `HTTP ${v.status}`;
   if (v?.kind === "timeseries") return `${v.total} series`;
   if (v?.kind === "vector") return `${v.total} series`;
-  if (v?.kind === "logs") return `${v.lines.length} lines`;
-  if (v?.kind === "alerts") return `${v.alerts.length} alerts`;
-  if (v?.kind === "vulns") return `${v.vulns.length} vulnerabilities`;
-  if (v?.kind === "dns") return `${v.records.length} records · ${v.zone}`;
+  if (v?.kind === "logs") return `${(v.lines ?? []).length} lines`;
+  if (v?.kind === "alerts") return `${(v.alerts ?? []).length} alerts`;
+  if (v?.kind === "vulns") return `${(v.vulns ?? []).length} vulnerabilities`;
+  if (v?.kind === "dns") return `${(v.records ?? []).length} records · ${v.zone}`;
   if (v?.kind === "deploy") return v.targets ? `${v.targets.length} targets · ${v.platform}` : v.detail ? `${v.detail.name} · ${v.detail.status}` : v.platform;
   if (item.call?.tool === "delegate" && item.sub?.end) return `${item.sub.end.toolCalls ?? 0} calls · ${item.sub.end.state}`;
   if (item.call?.tool === "todo" && item.todo) return `${item.todo.filter((x) => x.status === "done" || x.status === "skipped").length}/${item.todo.length} done`;

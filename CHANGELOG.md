@@ -3,6 +3,16 @@
 All notable changes to opsdeck. Versions follow [semantic versioning](https://semantic-version.org);
 each release's section becomes its notes on GitHub.
 
+## [Unreleased]
+
+### Fixed
+
+- **The app no longer opens to a blank window after an empty web search.** A web search with no results (and some other empty tool results: logs, metrics, alerts, end-of-life and release lookups, deployments) was saved as `null` instead of an empty list; when such a session was open in any tab, even a background one, the UI crashed on start. Empty results are now saved as empty lists, and sessions saved by earlier releases open normally.
+
+### Added
+
+- **Recovery screen for unexpected UI errors.** When a part of the UI fails to render, it now shows what went wrong (with copyable technical details) in place of that tab or page, while the rest of the app keeps working. From there you can go back to the home page, try again, close the broken tab, or reset the open tabs; if the whole window fails, a Reload button is offered too.
+
 ## [1.2.1] — 2026-11-21
 
 ### Changed

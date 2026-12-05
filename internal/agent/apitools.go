@@ -643,7 +643,7 @@ func promAction(ctx context.Context, env *Env, r *workspace.Resource, action, qu
 			return "No alerts are pending or firing.", nil
 		}
 		var b strings.Builder
-		var rows []map[string]any
+		rows := []map[string]any{}
 		for _, a := range d.Alerts {
 			name := a.Labels["alertname"]
 			fmt.Fprintf(&b, "- %s [%s] since %s %s\n", name, a.State, a.ActiveAt, promLabels(a.Labels))
@@ -743,7 +743,7 @@ func renderPromInstant(ctx context.Context, query string, data json.RawMessage) 
 		}
 		sort.SliceStable(v, func(i, j int) bool { return promFloat(v[i].Value[1]) > promFloat(v[j].Value[1]) })
 		var b strings.Builder
-		var rows []map[string]any
+		rows := []map[string]any{}
 		fmt.Fprintf(&b, "%d series (highest first):\n", len(v))
 		for i, x := range v {
 			val := fmt.Sprint(x.Value[1])
@@ -820,13 +820,17 @@ func renderPromRange(ctx context.Context, query string, from, to time.Time, step
 	if !from.IsZero() {
 		fmt.Fprintf(&b, "%d series from %s to %s (step %s), sorted by max:\n", len(stats), from.Format(time.RFC3339), to.Format(time.RFC3339), step)
 	}
-	var view []map[string]any
+	view := []map[string]any{}
 	for i, st := range stats {
 		if i < 100 {
 			fmt.Fprintf(&b, "%s min=%s avg=%s max=%s last=%s\n", st.labels, fnum(st.min), fnum(st.avg), fnum(st.max), fnum(st.last))
 		}
 		if i < 12 {
-			view = append(view, map[string]any{"labels": st.labels, "points": downsample(st.points, 160), "last": st.last, "max": st.max})
+			pts := downsample(st.points, 160)
+			if pts == nil {
+				pts = [][2]float64{}
+			}
+			view = append(view, map[string]any{"labels": st.labels, "points": pts, "last": st.last, "max": st.max})
 		}
 	}
 	if len(stats) > 100 {
@@ -915,6 +919,9 @@ func fnum(f float64) string {
 
 // downsample keeps at most n points, picking evenly.
 func downsample(p [][2]float64, n int) [][2]float64 {
+	if p == nil {
+		return [][2]float64{}
+	}
 	if len(p) <= n {
 		return p
 	}
@@ -1145,6 +1152,9 @@ func str2(v any) string {
 
 func renderLogs(ctx context.Context, query string, lines []logLine, limit int, from, to time.Time) string {
 	view := lines
+	if view == nil {
+		view = []logLine{}
+	}
 	if len(view) > 500 {
 		view = view[:500]
 	}

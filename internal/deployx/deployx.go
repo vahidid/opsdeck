@@ -229,6 +229,22 @@ type Detail struct {
 	AutoSync bool `json:"autoSync,omitempty"`
 }
 
+// MarshalJSON ensures empty slice fields serialize as JSON [] rather than null.
+func (d Detail) MarshalJSON() ([]byte, error) {
+	type alias Detail
+	out := alias(d)
+	if out.Services == nil {
+		out.Services = []Service{}
+	}
+	if out.History == nil {
+		out.History = []Deployment{}
+	}
+	if out.Actions == nil {
+		out.Actions = []string{}
+	}
+	return json.Marshal(out)
+}
+
 // Server is what the platform says about itself and the credential.
 type Server struct {
 	Version string `json:"version,omitempty"`

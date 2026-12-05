@@ -127,7 +127,7 @@ func eolLookup(ctx context.Context, wc *webClient, base, product, version string
 		return v == cycle || strings.HasPrefix(v, cycle+".") || strings.HasPrefix(v, cycle+"-")
 	}
 	var b strings.Builder
-	var rows []map[string]any
+	rows := []map[string]any{}
 	found := false
 	for i, cy := range cycles {
 		name := fmt.Sprint(cy["cycle"])
@@ -192,7 +192,7 @@ func osvLookup(ctx context.Context, wc *webClient, base, ecosystem, pkg, version
 		return "OSV.dev knows no vulnerabilities affecting " + what + ".", nil
 	}
 	var b strings.Builder
-	var rows []map[string]any
+	rows := []map[string]any{}
 	fmt.Fprintf(&b, "%d known vulnerabilities affect %s (OSV.dev):\n", len(res.Vulns), what)
 	sort.SliceStable(res.Vulns, func(i, j int) bool { return res.Vulns[i].Published > res.Vulns[j].Published })
 	for _, v := range res.Vulns {
@@ -230,7 +230,7 @@ func osvLookup(ctx context.Context, wc *webClient, base, ecosystem, pkg, version
 
 func uniq(s []string) []string {
 	seen := map[string]bool{}
-	var out []string
+	out := []string{}
 	for _, x := range s {
 		if !seen[x] {
 			seen[x] = true
@@ -263,7 +263,7 @@ func githubReleases(ctx context.Context, wc *webClient, base, repo, since string
 		return "", fmt.Errorf("GitHub: %w", err)
 	}
 	var b strings.Builder
-	var rows []map[string]any
+	rows := []map[string]any{}
 	n := 0
 	for _, r := range rels {
 		if r.Draft {

@@ -530,7 +530,7 @@ func (c *webClient) search(ctx context.Context, query string, n int) ([]searchRe
 		}
 		return k, err
 	}
-	var out []searchResult
+	out := []searchResult{}
 	switch c.cfg.Search {
 	case "searxng":
 		if c.cfg.SearchURL == "" {
@@ -584,7 +584,7 @@ func (c *webClient) search(ctx context.Context, query string, n int) ([]searchRe
 			return nil, fmt.Errorf("DuckDuckGo: %w", err)
 		}
 	}
-	var clean []searchResult
+	clean := []searchResult{}
 	seen := map[string]bool{}
 	for _, r := range out {
 		u, err := url.Parse(r.URL)
@@ -666,7 +666,7 @@ func duckduckgo(ctx context.Context, hc *http.Client, endpoint, query string) ([
 	if err != nil {
 		return nil, err
 	}
-	var out []searchResult
+	out := []searchResult{}
 	walk(doc, func(n *html.Node) bool {
 		if n.Type != html.ElementNode || !hasClass(n, "result") || hasClass(n, "result--ad") {
 			return true

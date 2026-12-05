@@ -1,15 +1,16 @@
 import { Suspense, lazy, useEffect, useState } from "react";
-import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import { Layers, Plus } from "lucide-react";
 import { AppProvider, WorkspaceProvider, useApp, useWs } from "./context/app";
 import { TerminalProvider } from "./context/terminals";
 import { UpdateProvider } from "./context/update";
 import { AppearanceProvider } from "./context/appearance";
 import { TabCtx, TabsProvider, useTabs } from "./context/tabs";
-import { sectionInfo } from "./lib/nav";
+import { sectionInfo, sectionOf } from "./lib/nav";
 import { ConfirmProvider, ToastProvider, useToast } from "./components/overlay";
 import { installDesktop, isDesktop } from "./lib/desktop";
 import { Button, EmptyState, ErrorBox, Loading, cx } from "./components/ui";
+import { ErrorBoundary, clearSavedTabs, homeUrl } from "./components/ErrorBoundary";
 import { Boot } from "./pages/Boot";
 import { CreateWorkspaceModal, Shell } from "./pages/Shell";
 import { VPNCodePrompts } from "./components/VPNCode";
@@ -41,6 +42,14 @@ import { WorkspaceSettingsPage } from "./pages/WorkspaceSettings";
 
 export function App() {
   return (
+    <ErrorBoundary
+      scope="app"
+      onGoHome={() => window.location.assign(homeUrl())}
+      onResetTabsAndHome={() => {
+        clearSavedTabs();
+        window.location.assign(homeUrl());
+      }}
+    >
     <AppearanceProvider>
     <ToastProvider>
       {isDesktop && <DesktopBridge />}
@@ -54,6 +63,7 @@ export function App() {
                 <BrowserRouter>
                   <TabsProvider>
                   <Shell>
+                    <RouteErrorBoundary>
                     <Routes>
                       <Route path="/" element={<Home />} />
                       <Route path="/settings" element={<AppSettingsPage />} />
@@ -61,6 +71,7 @@ export function App() {
                       <Route path="/w/:ws/*" element={<WorkspaceRoutes />} />
                       <Route path="*" element={<Navigate to="/" replace />} />
                     </Routes>
+                    </RouteErrorBoundary>
                   </Shell>
                   </TabsProvider>
                 </BrowserRouter>
@@ -72,6 +83,26 @@ export function App() {
       </ConfirmProvider>
     </ToastProvider>
     </AppearanceProvider>
+    </ErrorBoundary>
+  );
+}
+
+// A render error in a page keeps the shell (sidebar, tabs) usable; moving to
+// another page clears it.
+function RouteErrorBoundary({ children }: { children: React.ReactNode }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  return (
+    <ErrorBoundary
+      resetKey={location.pathname + location.search}
+      onGoHome={() => navigate("/", { replace: true })}
+      onResetTabsAndHome={() => {
+        clearSavedTabs();
+        navigate("/", { replace: true });
+      }}
+    >
+      {children}
+    </ErrorBoundary>
   );
 }
 
@@ -183,6 +214,7 @@ function workspaceRoutes(active: boolean) {
 // tab follows the URL.
 function TabbedWorkspace({ ws }: { ws: string }) {
   const location = useLocation();
+  const navigate = useNavigate();
   const tabs = useTabs();
   const prefix = `/w/${encodeURIComponent(ws)}/`;
   const rel = location.pathname.startsWith(prefix) ? location.pathname.slice(prefix.length) + location.search : "";
@@ -203,6 +235,10 @@ function TabbedWorkspace({ ws }: { ws: string }) {
     tabs.open(ws, href.slice(prefix.length), !e.shiftKey && e.button !== 1);
   };
 
+  // Each tab has its own error boundary: a tab that fails to render (even a
+  // hidden one) shows the error in place and leaves the other tabs alone.
+  const goHome = (path: string) => (sectionOf(path) === "overview" ? navigate("/", { replace: true }) : tabs.show(ws, "overview"));
+
   return (
     <div className="flex-1 min-h-0 flex flex-col max-md:overflow-x-auto max-md:overflow-y-hidden" onClickCapture={intercept} onAuxClickCapture={intercept}>
       {list.map((t) => {
@@ -212,12 +248,23 @@ function TabbedWorkspace({ ws }: { ws: string }) {
         return (
           <div key={t.id} className={cx("flex-1 min-h-0 flex flex-col", !isActive && "hidden")}>
             <TabCtx.Provider value={{ ws, id: t.id, active: isActive }}>
-              <Routes location={loc}>{workspaceRoutes(isActive)}</Routes>
+              <ErrorBoundary
+                scope="tab"
+                resetKey={isActive ? location.pathname + location.search : t.path}
+                onGoHome={() => goHome(t.path)}
+                onCloseTab={() => tabs.close(ws, t.id)}
+              >
+                <Routes location={loc}>{workspaceRoutes(isActive)}</Routes>
+              </ErrorBoundary>
             </TabCtx.Provider>
           </div>
         );
       })}
-      {list.length === 0 && <Routes>{workspaceRoutes(true)}</Routes>}
+      {list.length === 0 && (
+        <ErrorBoundary scope="tab" resetKey={location.pathname + location.search} onGoHome={() => goHome(rel)}>
+          <Routes>{workspaceRoutes(true)}</Routes>
+        </ErrorBoundary>
+      )}
     </div>
   );
 }

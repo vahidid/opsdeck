@@ -51,14 +51,17 @@ function ExtLink({ href, children, className }: { href: string; children: React.
   );
 }
 
+// Sessions saved by older releases can hold null instead of [] in a view array, so every view guards them.
+
 function SearchView({ v }: { v: Extract<ToolView, { kind: "search" }> }) {
-  if (v.results.length === 0) return <div className="text-xs text-muted">No results for “{v.query}”.</div>;
+  const results = v.results ?? [];
+  if (results.length === 0) return <div className="text-xs text-muted">No results for “{v.query}”.</div>;
   return (
     <div className="space-y-1.5">
       <div className="text-[11px] text-faint">
-        {v.results.length} results from {v.backend}
+        {results.length} results from {v.backend}
       </div>
-      {v.results.map((r, i) => (
+      {results.map((r, i) => (
         <ExtLink key={r.url + i} href={r.url} className="group block rounded-md border border-line bg-panel-2 px-3 py-2 hover:border-line-strong transition-colors">
           <div className="flex items-center gap-1.5 text-[11px] text-faint">
             <Globe className="size-3 shrink-0" />
@@ -177,7 +180,7 @@ function TimeseriesView({ v }: { v: Extract<ToolView, { kind: "timeseries" }> })
   const [ref, width] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<{ x: number; i: number } | null>(null);
   const [focus, setFocus] = useState<number | null>(null);
-  const series = v.series.slice(0, SERIES.length);
+  const series = (v.series ?? []).slice(0, SERIES.length).map((s) => ({ ...s, points: s.points ?? [] }));
   const names = useMemo(() => shortLabels(series.map((s) => s.labels)), [series]);
   const H = 180;
   const M = { l: 46, r: 12, t: 10, b: 24 };
@@ -304,15 +307,17 @@ function TimeseriesView({ v }: { v: Extract<ToolView, { kind: "timeseries" }> })
 
 function VectorView({ v }: { v: Extract<ToolView, { kind: "vector" }> }) {
   const [all, setAll] = useState(false);
-  const rows = all ? v.rows : v.rows.slice(0, 12);
-  const names = useMemo(() => shortLabels(v.rows.map((r) => r.labels)), [v.rows]);
-  const nums = v.rows.map((r) => Number(r.value)).filter((n) => Number.isFinite(n));
+  const vrows = v.rows ?? [];
+  const rows = all ? vrows : vrows.slice(0, 12);
+  const names = useMemo(() => shortLabels(vrows.map((r) => r.labels)), [vrows]);
+  const nums = vrows.map((r) => Number(r.value)).filter((n) => Number.isFinite(n));
   const max = Math.max(...nums.map(Math.abs), 0);
   return (
     <div className="rounded-md border border-line bg-panel-2 p-3">
       <div className="font-mono text-[11.5px] text-muted truncate mb-2" title={v.query}>
         {v.query}
       </div>
+      {vrows.length === 0 && <div className="text-xs text-muted">No series.</div>}
       <div className="space-y-1">
         {rows.map((r, i) => {
           const n = Number(r.value);
@@ -329,9 +334,9 @@ function VectorView({ v }: { v: Extract<ToolView, { kind: "vector" }> }) {
           );
         })}
       </div>
-      {v.rows.length > 12 && (
+      {vrows.length > 12 && (
         <button onClick={() => setAll((a) => !a)} className="mt-1.5 text-[11px] text-accent hover:underline">
-          {all ? "Show fewer" : `Show all ${v.rows.length}${v.total > v.rows.length ? ` (of ${v.total})` : ""}`}
+          {all ? "Show fewer" : `Show all ${vrows.length}${v.total > vrows.length ? ` (of ${v.total})` : ""}`}
         </button>
       )}
     </div>
@@ -347,9 +352,11 @@ function severityTone(s?: string): Tone {
 }
 
 function AlertsView({ v }: { v: Extract<ToolView, { kind: "alerts" }> }) {
+  const alerts = v.alerts ?? [];
+  if (alerts.length === 0) return <div className="text-xs text-muted">No alerts are pending or firing.</div>;
   return (
     <div className="space-y-1.5">
-      {v.alerts.map((a, i) => (
+      {alerts.map((a, i) => (
         <div key={i} className="flex items-start gap-2.5 rounded-md border border-line bg-panel-2 px-3 py-2">
           <BellRing className={cx("size-3.5 mt-0.5 shrink-0", a.state === "firing" ? "text-err" : "text-warn")} />
           <div className="min-w-0 flex-1">
@@ -378,9 +385,10 @@ const LEVEL: Record<string, string> = { error: "bg-err", warn: "bg-warn", info: 
 
 function LogsView({ v }: { v: Extract<ToolView, { kind: "logs" }> }) {
   const [level, setLevel] = useState<"" | "error" | "warn">("");
-  const counts = { error: v.lines.filter((l) => l.level === "error").length, warn: v.lines.filter((l) => l.level === "warn").length };
-  const lines = level ? v.lines.filter((l) => l.level === level) : v.lines;
-  if (v.lines.length === 0) return <div className="text-xs text-muted">No log lines in the range.</div>;
+  const all = v.lines ?? [];
+  const counts = { error: all.filter((l) => l.level === "error").length, warn: all.filter((l) => l.level === "warn").length };
+  const lines = level ? all.filter((l) => l.level === level) : all;
+  if (all.length === 0) return <div className="text-xs text-muted">No log lines in the range.</div>;
   return (
     <div className="rounded-md border border-line bg-panel-2 overflow-hidden">
       <div className="flex items-center gap-1.5 px-2.5 h-8 border-b border-line text-[11px]">
@@ -389,7 +397,7 @@ function LogsView({ v }: { v: Extract<ToolView, { kind: "logs" }> }) {
         </span>
         {(
           [
-            ["", `all ${v.lines.length}`],
+            ["", `all ${all.length}`],
             ["error", `${counts.error} error`],
             ["warn", `${counts.warn} warn`],
           ] as const
@@ -427,6 +435,8 @@ function dateState(v: string | boolean | undefined): { text: string; tone: Tone 
 }
 
 function EolView({ v }: { v: Extract<ToolView, { kind: "eol" }> }) {
+  const cycles = v.cycles ?? [];
+  if (cycles.length === 0) return <div className="text-xs text-muted">No release cycles found for {v.product}.</div>;
   return (
     <div className="rounded-md border border-line bg-panel-2 overflow-hidden">
       <div className="px-3 h-8 flex items-center gap-2 border-b border-line text-[11.5px]">
@@ -446,7 +456,7 @@ function EolView({ v }: { v: Extract<ToolView, { kind: "eol" }> }) {
           </tr>
         </thead>
         <tbody>
-          {v.cycles.map((c) => {
+          {cycles.map((c) => {
             const eol = dateState(c.eol);
             const sup = dateState(c.support);
             return (
@@ -471,7 +481,8 @@ function EolView({ v }: { v: Extract<ToolView, { kind: "eol" }> }) {
 }
 
 function VulnsView({ v }: { v: Extract<ToolView, { kind: "vulns" }> }) {
-  if (v.vulns.length === 0)
+  const vulns = v.vulns ?? [];
+  if (vulns.length === 0)
     return (
       <div className="flex items-center gap-2 rounded-md border border-ok/30 bg-ok/8 px-3 h-9 text-[12px] text-ok">
         <Package className="size-3.5" /> No known vulnerabilities for {v.package}
@@ -480,9 +491,9 @@ function VulnsView({ v }: { v: Extract<ToolView, { kind: "vulns" }> }) {
   return (
     <div className="space-y-1.5">
       <div className="text-[11px] text-faint">
-        {v.vulns.length} known vulnerabilities · {v.package} · OSV.dev
+        {vulns.length} known vulnerabilities · {v.package} · OSV.dev
       </div>
-      {v.vulns.map((x) => (
+      {vulns.map((x) => (
         <ExtLink key={x.id} href={`https://osv.dev/vulnerability/${encodeURIComponent(x.id)}`} className="group block rounded-md border border-line bg-panel-2 px-3 py-2 hover:border-line-strong">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="font-mono text-[12px] font-medium group-hover:text-accent">{x.id}</span>
@@ -505,17 +516,18 @@ function VulnsView({ v }: { v: Extract<ToolView, { kind: "vulns" }> }) {
 }
 
 function DnsView({ v }: { v: Extract<ToolView, { kind: "dns" }> }) {
-  if (v.records.length === 0) return <div className="text-xs text-muted">No records in {v.zone}.</div>;
+  const records = v.records ?? [];
+  if (records.length === 0) return <div className="text-xs text-muted">No records in {v.zone}.</div>;
   return (
     <div className="rounded-md border border-line bg-panel-2 overflow-hidden">
       <div className="px-3 h-8 flex items-center gap-2 text-[11px] text-faint border-b border-line">
         <Globe className="size-3" />
         <span className="font-mono">{v.zone}</span>
-        <span>· {v.records.length} records</span>
+        <span>· {records.length} records</span>
       </div>
       <table className="w-full text-[12px]">
         <tbody>
-          {v.records.map((r) => (
+          {records.map((r) => (
             <tr key={r.id || r.fqdn + r.type + r.content} className="border-b border-line/60 last:border-0">
               <td className="px-3 h-8 w-14">
                 <Badge mono tone="neutral">
@@ -543,6 +555,7 @@ function DeployView({ v }: { v: Extract<ToolView, { kind: "deploy" }> }) {
   const rows = v.targets ?? (v.detail ? [v.detail] : []);
   if (rows.length === 0) return <div className="text-xs text-muted">Nothing deployed on {v.platform}.</div>;
   const d = v.detail;
+  const services = d?.services ?? [];
   return (
     <div className="rounded-md border border-line bg-panel-2 overflow-hidden">
       <div className="px-3 h-8 flex items-center gap-2 text-[11px] text-faint border-b border-line">
@@ -587,9 +600,9 @@ function DeployView({ v }: { v: Extract<ToolView, { kind: "deploy" }> }) {
           ))}
         </tbody>
       </table>
-      {d && d.services.length > 0 && (
+      {services.length > 0 && (
         <div className="px-3 py-1.5 border-t border-line flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted">
-          {d.services.map((s) => (
+          {services.map((s) => (
             <span key={`${s.kind}/${s.namespace}/${s.name}/${s.container}`} className="inline-flex items-center gap-1" title={s.message}>
               <StatusDot tone={healthTone(s.health)} />
               {s.kind ? `${s.kind}/` : ""}
@@ -603,9 +616,11 @@ function DeployView({ v }: { v: Extract<ToolView, { kind: "deploy" }> }) {
 }
 
 function ReleasesView({ v }: { v: Extract<ToolView, { kind: "releases" }> }) {
+  const releases = v.releases ?? [];
+  if (releases.length === 0) return <div className="text-xs text-muted">No releases found for {v.repo}.</div>;
   return (
     <div className="rounded-md border border-line bg-panel-2 divide-y divide-line">
-      {v.releases.map((r) => (
+      {releases.map((r) => (
         <ExtLink key={r.tag} href={r.url} className="group flex items-center gap-2 px-3 h-8 hover:bg-panel-3">
           <Tag className="size-3.5 text-muted" />
           <span className="font-mono text-[12px] font-medium group-hover:text-accent">{r.tag}</span>

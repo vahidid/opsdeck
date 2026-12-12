@@ -4,7 +4,7 @@ import { Bot, Download, Plus, Plug, Save, ScrollText, Settings, ShieldAlert, Tra
 import { api, errMsg } from "../api/client";
 import type { McpServer, PermissionRule, Workspace } from "../api/types";
 import { useApp, useWs } from "../context/app";
-import { Badge, Button, Card, ChipInput, FormField, IconButton, Input, PageHeader, Select, Textarea, Toggle, cx } from "../components/ui";
+import { Badge, Button, Card, ChipInput, FormField, IconButton, Input, Select, Textarea, Toggle, cx } from "../components/ui";
 import { useConfirm, useToast } from "../components/overlay";
 import { SecretRefPicker } from "../components/VaultItemForm";
 import { HooksEditor } from "../components/HooksEditor";
@@ -150,17 +150,13 @@ export function WorkspaceSettingsPage() {
       tabs={tabs}
       value={tab}
       onChange={setTab}
-      header={
-        <PageHeader
-          icon={<Settings />}
-          title="Workspace settings"
-          subtitle={<span className="font-mono text-xs">{w.path}</span>}
-          actions={
-            <Button variant="primary" icon={<Save className="size-4" />} onClick={save} loading={saving} disabled={!dirty}>
-              Save changes
-            </Button>
-          }
-        />
+      icon={<Settings />}
+      title="Workspace settings"
+      subtitle={<span className="font-mono text-xs">{w.path}</span>}
+      actions={
+        <Button variant="primary" icon={<Save className="size-4" />} onClick={save} loading={saving} disabled={!dirty}>
+          Save changes
+        </Button>
       }
     >
       {tab === "general" && (

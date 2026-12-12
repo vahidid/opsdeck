@@ -32,7 +32,7 @@ import { isAgentKind } from "../api/types";
 import { useApp } from "../context/app";
 import { useAppearance } from "../context/appearance";
 import { useUpdate } from "../context/update";
-import { Badge, Button, Card, ChipInput, CopyButton, ErrorBox, FormField, IconButton, Input, Loading, PageHeader, Segmented, Select, Toggle, cx } from "../components/ui";
+import { Badge, Button, Card, ChipInput, CopyButton, ErrorBox, FormField, IconButton, Input, Loading, Segmented, Select, Toggle, cx } from "../components/ui";
 import { Modal, useConfirm, useToast } from "../components/overlay";
 import { VaultItemModal } from "../components/VaultItemForm";
 import { ModelChooser } from "../components/ModelChooser";
@@ -325,17 +325,13 @@ export function AppSettingsPage() {
       tabs={tabs}
       value={tab}
       onChange={setTab}
-      header={
-        <PageHeader
-          icon={<SettingsIcon />}
-          title="App settings"
-          subtitle="Apply to all workspaces."
-          actions={
-            <Button variant="primary" icon={<Save className="size-4" />} onClick={save} loading={saving} disabled={!dirty}>
-              Save changes
-            </Button>
-          }
-        />
+      icon={<SettingsIcon />}
+      title="App settings"
+      subtitle="Apply to all workspaces."
+      actions={
+        <Button variant="primary" icon={<Save className="size-4" />} onClick={save} loading={saving} disabled={!dirty}>
+          Save changes
+        </Button>
       }
     >
       {tab === "models" && (

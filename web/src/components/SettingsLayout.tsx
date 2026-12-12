@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Search } from "lucide-react";
-import { cx } from "./ui";
+import { PageHeader, cx } from "./ui";
 
 export type SettingsTab<T extends string> = {
   id: T;
@@ -47,96 +47,100 @@ function matches<T extends string>(t: SettingsTab<T>, q: string): boolean {
 }
 
 /**
- * A settings page: a list of sections on the left (a scrolling row on small
- * screens) with a filter, and the selected section on the right.
+ * A settings page: its sections as a row of tabs under the header, a filter
+ * in the header that narrows the tabs, and the selected section below.
  */
 export function SettingsLayout<T extends string>({
   tabs,
   value,
   onChange,
-  header,
+  icon,
+  title,
+  subtitle,
+  actions,
   children,
 }: {
   tabs: SettingsTab<T>[];
   value: T;
   onChange: (t: T) => void;
-  header: ReactNode;
+  icon: ReactNode;
+  title: ReactNode;
+  subtitle?: ReactNode;
+  /** buttons next to the filter (Save) */
+  actions?: ReactNode;
   children: ReactNode;
 }) {
   const [q, setQ] = useState("");
-  // the selected section stays in view in the scrolling row on small screens
+  // the selected tab stays in view when the row scrolls (narrow windows)
   const activeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     activeRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [value]);
   const shown = q.trim() ? tabs.filter((t) => matches(t, q)) : tabs;
   const current = tabs.find((t) => t.id === value) ?? tabs[0];
-  const groups: { name: string; tabs: SettingsTab<T>[] }[] = [];
-  for (const t of shown) {
-    const g = groups.find((x) => x.name === (t.group ?? ""));
-    if (g) g.tabs.push(t);
-    else groups.push({ name: t.group ?? "", tabs: [t] });
-  }
 
   return (
     <div className="flex-1 min-h-0 flex flex-col">
-      {header}
-      <div className="flex-1 min-h-0 flex max-md:flex-col">
-        <nav aria-label="Settings sections" className="md:w-56 shrink-0 md:border-r border-line md:overflow-y-auto px-3 md:pb-6 max-md:border-b">
-          <label className="relative block max-md:hidden mb-3">
-            <Search className="absolute left-2 top-2 size-3.5 text-faint pointer-events-none" />
-            <input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && shown[0]) onChange(shown[0].id);
-                if (e.key === "Escape") setQ("");
-              }}
-              placeholder="Find a setting…"
-              aria-label="Find a setting"
-              className="w-full h-7 rounded-md border border-line bg-panel-2 pl-7 pr-2 text-[12.5px] placeholder:text-faint focus:outline-none focus:border-accent"
-            />
-          </label>
-          {shown.length === 0 && <div className="text-[12px] text-faint px-2 max-md:hidden">No section matches.</div>}
-          <div className="max-md:flex max-md:gap-1 max-md:overflow-x-auto max-md:py-2">
-            {groups.map((g) => (
-              <div key={g.name} className="md:mb-3 max-md:contents">
-                {g.name && <div className="px-2 mb-1 text-[10.5px] font-semibold uppercase tracking-wider text-faint max-md:hidden">{g.name}</div>}
-                {g.tabs.map((t) => (
-                  <button
-                    key={t.id}
-                    ref={t.id === value ? activeRef : undefined}
-                    type="button"
-                    aria-current={t.id === value ? "page" : undefined}
-                    onClick={() => onChange(t.id)}
-                    className={cx(
-                      "w-full flex items-center gap-2 rounded-md px-2 h-8 text-[13px] text-left whitespace-nowrap transition-colors [&>svg]:size-4 [&>svg]:shrink-0",
-                      "max-md:w-auto max-md:shrink-0",
-                      t.id === value ? "bg-panel-2 text-fg font-medium [&>svg]:text-accent" : "text-muted hover:text-fg hover:bg-panel-2/60 [&>svg]:text-faint",
-                    )}
-                  >
-                    {t.icon}
-                    <span className="flex-1 truncate">{t.label}</span>
-                    {t.alert && <span className="size-1.5 rounded-full bg-warn" title={t.alert} />}
-                    {t.dirty && <span className="size-1.5 rounded-full bg-accent" title="Unsaved changes" aria-label="unsaved changes" />}
-                  </button>
-                ))}
-              </div>
-            ))}
-          </div>
-        </nav>
-        <div className="flex-1 min-w-0 overflow-y-auto">
-          <div className="px-4 sm:px-6 pt-1 pb-10 max-w-3xl space-y-4">
-            <div className="pb-1">
-              <h2 className="text-[15px] font-semibold flex items-center gap-2 [&>svg]:size-4 [&>svg]:text-faint">
-                {current.icon}
-                {current.label}
-                {current.dirty && <span className="text-[11px] font-normal text-accent">unsaved changes</span>}
-              </h2>
-              {current.description && <div className="text-xs text-muted mt-1 leading-relaxed">{current.description}</div>}
+      <PageHeader
+        icon={icon}
+        title={title}
+        subtitle={subtitle}
+        actions={
+          <>
+            <label className="relative w-52 max-md:hidden">
+              <Search className="absolute left-2 top-2 size-3.5 text-faint pointer-events-none" />
+              <input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && shown[0]) onChange(shown[0].id);
+                  if (e.key === "Escape") setQ("");
+                }}
+                placeholder="Find a setting…"
+                aria-label="Find a setting"
+                className="w-full h-7 rounded-md border border-line bg-panel-2 pl-7 pr-2 text-[12.5px] placeholder:text-faint focus:outline-none focus:border-accent"
+              />
+            </label>
+            {actions}
+          </>
+        }
+      />
+      <div className="shrink-0 flex items-center gap-3 border-b border-line px-4 sm:px-5">
+        <div role="tablist" aria-label="Settings sections" className="flex-1 min-w-0 flex items-center gap-0.5 overflow-x-auto">
+          {shown.map((t, i) => (
+            <Fragment key={t.id}>
+              {i > 0 && t.group !== shown[i - 1].group && <span aria-hidden className="mx-1.5 h-4 w-px shrink-0 bg-line" />}
+              <button
+                ref={t.id === value ? activeRef : undefined}
+                type="button"
+                role="tab"
+                aria-selected={t.id === value}
+                onClick={() => onChange(t.id)}
+                className={cx(
+                  "relative h-10 shrink-0 px-2.5 flex items-center gap-1.5 text-[13px] whitespace-nowrap transition-colors [&>svg]:size-3.5 [&>svg]:shrink-0",
+                  t.id === value ? "text-fg font-medium [&>svg]:text-accent" : "text-muted hover:text-fg [&>svg]:text-faint",
+                )}
+              >
+                {t.icon}
+                {t.label}
+                {t.alert && <span className="size-1.5 rounded-full bg-warn" title={t.alert} />}
+                {t.dirty && <span className="size-1.5 rounded-full bg-accent" title="Unsaved changes" />}
+                {t.id === value && <span className="absolute inset-x-2 -bottom-px h-0.5 rounded bg-accent" />}
+              </button>
+            </Fragment>
+          ))}
+          {shown.length === 0 && <span className="h-10 flex items-center text-[12px] text-faint">No section matches.</span>}
+        </div>
+      </div>
+      <div className="flex-1 min-h-0 overflow-y-auto">
+        <div className="px-4 sm:px-5 pt-4 pb-10 max-w-4xl space-y-4">
+          {(current.description || current.dirty) && (
+            <div className="text-xs text-muted leading-relaxed">
+              {current.description}
+              {current.dirty && <span className="ml-2 text-accent">Unsaved changes</span>}
             </div>
-            {children}
-          </div>
+          )}
+          {children}
         </div>
       </div>
     </div>

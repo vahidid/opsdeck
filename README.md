@@ -308,9 +308,9 @@ no recovery). Then:
 3. **Resources → Add resource** → hosts with address, port, user, credential, and `via`
    if they sit behind a bastion or VPN. Add a **WireGuard network** by storing the
    `.conf` as a *VPN config* vault item.
-4. **App settings → Model providers** → add an API provider (key stored in the vault), or
-   under **Local agents** pick an installed CLI (Claude Code, Codex, Gemini CLI…) that
-   you have already signed in to.
+4. **App settings → Models → Add provider** → add an API provider (key stored in the vault), or
+   pick an installed CLI (Claude Code, Codex, Gemini CLI…) that you have already signed
+   in to.
 5. **Agent** → ask: *"Check disk and memory on all prod hosts"*, or *"Clone shop from
    GitLab onto test-1 and run it as a single container"*.
 

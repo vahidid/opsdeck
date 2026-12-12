@@ -51,7 +51,7 @@ workspace) and the global audit journal.
 
 ## Export and import
 
-*Workspace settings → Export workspace* writes one file (`<name>-<date>.opsdeck`) with the
+*Workspace settings → Export & delete* writes one file (`<name>-<date>.opsdeck`) with the
 workspace's files and the items of its vault scope, so a workspace can be moved to another
 machine or handed to a teammate without a shared git repository:
 

@@ -295,7 +295,7 @@ a card until you open the list again.
 
 When no opsdeck window has the focus, opsdeck also shows a **desktop notification**
 (`notify-send` on Linux, Notification Center on macOS, a toast on Windows). The UI tells the
-server when it gains or loses the focus; App settings › Agent harness › *Desktop
+server when it gains or loses the focus; App settings › Agent › *Desktop
 notifications* turns them off.
 
 ## Tool calls, outputs and the tool set

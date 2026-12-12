@@ -57,7 +57,7 @@ through the tunnel. Set `proxyPort` to also serve the VPN to other apps as
 every app on the machine uses the VPN, like the vendor client. It needs root:
 
 - subprocess clients (`openvpn`, `openconnect`, `openfortivpn`, `wg-quick`) run through
-  the elevation set in App settings → *Run system-mode VPNs with*: `auto` (`sudo` when
+  the elevation set in App settings → VPN → *Run system-mode VPNs with*: `auto` (`sudo` when
   opsdeck is not root), `sudo`, `pkexec` (polkit's password dialog, Linux only: on macOS sudo is used) or `none`. When sudo
   needs your password, it asks in the system's password dialog: opsdeck is its
   `SUDO_ASKPASS` and shows `osascript`'s dialog on macOS, or zenity, kdialog or an
@@ -123,7 +123,7 @@ Where the login is shown (profile field *SSO login in*):
   gateway calls back to localhost: AnyConnect external-browser SSO and FortiGate.
 - **auto** (default) — window when such a browser is installed, otherwise system.
 
-The browser is detected (or set in App settings → *Browser for VPN single sign-on*). While
+The browser is detected (or set in App settings → VPN → *Browser for VPN single sign-on*). While
 signing in the profile shows *signing in…*; the agent tells the user to finish the login.
 Only one AnyConnect and one FortiGate login can run at a time (fixed callback ports).
 
@@ -183,7 +183,7 @@ the chat.
 ### Codes from your phone
 
 To have the code filled in by itself, forward the gateway's SMS from your phone to an
-[ntfy](https://ntfy.sh) topic and set it in **App settings → One-time VPN codes**. opsdeck
+[ntfy](https://ntfy.sh) topic and set it in **App settings → VPN → One-time codes**. opsdeck
 reads the topic only while a login waits for a code, and takes a code only from a message
 that arrived after the gateway was asked for one. The prompt still shows, so typing works too.
 

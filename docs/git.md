@@ -123,7 +123,7 @@ opsdeck runs the system `git` (it must be installed) with an isolated configurat
   `HTTPS_PROXY` settings apply.
 - One git operation at a time per repository.
 
-Commits are authored by *App settings → Git commit name/email*, or else by the token's
+Commits are authored by *App settings → General → Git identity*, or else by the token's
 owner (GitLab `/user`; GitHub's no-reply address). Commits by the agent carry a trailer
 `Opsdeck-Agent-Session: <session id>`, so every change can be traced to its transcript.
 

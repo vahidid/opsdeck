@@ -4,7 +4,7 @@ import { open } from "./fixture";
 // A hook added in the workspace settings is trusted and shows its last
 // result once the agent's calls ran it.
 test("the hooks editor shows each hook's trust state and last result", async ({ page }) => {
-  await open(page, "/w/acme/settings");
+  await open(page, "/w/acme/settings?tab=agent");
   await page.getByRole("button", { name: "Add hook" }).click();
   await page.getByPlaceholder("name").last().fill("e2e-audit");
   await page.getByPlaceholder("~/bin/opsdeck-policy").last().fill("cat >/dev/null");
@@ -24,7 +24,7 @@ test("the hooks editor shows each hook's trust state and last result", async ({ 
   await page.getByRole("button", { name: "Deny", exact: true }).click();
   await expect(page.getByText("E2E-DONE")).toBeVisible({ timeout: 30_000 });
 
-  await open(page, "/w/acme/settings");
+  await open(page, "/w/acme/settings?tab=agent");
   await expect(lastRun).toContainText("Last run");
   await expect(lastRun).toContainText("ran");
   await expect(lastRun).toContainText("acme");

@@ -1,25 +1,53 @@
-import { useEffect, useRef, useState } from "react";
-import { Bot, Cpu, Globe, KeyRound, Laptop, MessageSquareText, Moon, Plug, Plus, RefreshCw, Save, Settings as SettingsIcon, ShieldCheck, SlidersHorizontal, Sparkles, Sun, Trash2, Webhook } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  AlertTriangle,
+  Bot,
+  ChevronRight,
+  Cloud,
+  Cpu,
+  GitCommitHorizontal,
+  Globe,
+  KeyRound,
+  Laptop,
+  Lock,
+  MessageSquareText,
+  Moon,
+  Palette,
+  Plug,
+  Plus,
+  RefreshCw,
+  Save,
+  Settings as SettingsIcon,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
+  Sun,
+  Trash2,
+  Users,
+  Webhook,
+} from "lucide-react";
 import { api, errMsg } from "../api/client";
 import type { AgentKind, HookRun, InstalledAgent, Item, ProviderConfig, Settings, VpnCodes, WebSettings } from "../api/types";
 import { isAgentKind } from "../api/types";
 import { useApp } from "../context/app";
 import { useAppearance } from "../context/appearance";
 import { useUpdate } from "../context/update";
-import { Badge, Button, Card, ChipInput, CopyButton, ErrorBox, FormField, IconButton, Input, Loading, PageHeader, Segmented, Select, Toggle, cx } from "../components/ui";
-import { useConfirm, useToast } from "../components/overlay";
+import { Badge, Button, Card, ChipInput, CopyButton, ErrorBox, FormField, IconButton, Input, Loading, Segmented, Select, Toggle, cx } from "../components/ui";
+import { Modal, useConfirm, useToast } from "../components/overlay";
 import { VaultItemModal } from "../components/VaultItemForm";
 import { ModelChooser } from "../components/ModelChooser";
 import { HooksEditor } from "../components/HooksEditor";
 import { AgentAccessSection } from "../components/AgentAccess";
+import { SettingsLayout, useSettingsTab, type SettingsTab } from "../components/SettingsLayout";
 import { passwordStrength } from "../lib/format";
 
-const PRESETS: { label: string; type: ProviderConfig["type"]; id: string; baseUrl: string; models: string[]; needsKey: boolean }[] = [
-  { label: "Anthropic", type: "anthropic", id: "anthropic", baseUrl: "https://api.anthropic.com", models: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"], needsKey: true },
-  { label: "OpenAI", type: "openai", id: "openai", baseUrl: "https://api.openai.com/v1", models: [], needsKey: true },
-  { label: "OpenRouter", type: "openai", id: "openrouter", baseUrl: "https://openrouter.ai/api/v1", models: [], needsKey: true },
-  { label: "Ollama (local)", type: "openai", id: "ollama", baseUrl: "http://localhost:11434/v1", models: ["llama3.1", "qwen2.5-coder"], needsKey: false },
-  { label: "LM Studio (local)", type: "openai", id: "lmstudio", baseUrl: "http://localhost:1234/v1", models: [], needsKey: false },
+const PRESETS: { label: string; type: ProviderConfig["type"]; id: string; baseUrl: string; models: string[]; needsKey: boolean; hint: string }[] = [
+  { label: "Anthropic", type: "anthropic", id: "anthropic", baseUrl: "https://api.anthropic.com", models: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"], needsKey: true, hint: "Claude models with an Anthropic API key." },
+  { label: "OpenAI", type: "openai", id: "openai", baseUrl: "https://api.openai.com/v1", models: [], needsKey: true, hint: "GPT models with an OpenAI API key." },
+  { label: "OpenRouter", type: "openai", id: "openrouter", baseUrl: "https://openrouter.ai/api/v1", models: [], needsKey: true, hint: "Models of many vendors with one key." },
+  { label: "Ollama (local)", type: "openai", id: "ollama", baseUrl: "http://localhost:11434/v1", models: ["llama3.1", "qwen2.5-coder"], needsKey: false, hint: "Models running on this computer. Nothing leaves it." },
+  { label: "LM Studio (local)", type: "openai", id: "lmstudio", baseUrl: "http://localhost:1234/v1", models: [], needsKey: false, hint: "Models running on this computer. Nothing leaves it." },
+  { label: "Other OpenAI-compatible", type: "openai", id: "custom", baseUrl: "", models: [], needsKey: true, hint: "vLLM, LiteLLM, a company gateway… any server with an OpenAI-style API." },
 ];
 
 const AGENT_PRESETS: { kind: AgentKind; label: string; id: string; command: string; args: string[]; models: string[]; login: string }[] = [
@@ -75,6 +103,46 @@ const KIND_LABEL: Record<string, string> = {
   acp: "Local agent · ACP",
 };
 
+type AppTab = "models" | "agent" | "web" | "mcp" | "computer" | "vpn" | "general" | "security";
+const APP_TABS: readonly AppTab[] = ["models", "agent", "web", "mcp", "computer", "vpn", "general", "security"];
+// the parts of the settings each tab edits, for its unsaved-changes mark
+const TAB_KEYS: Partial<Record<AppTab, (keyof Settings)[]>> = {
+  models: ["providers", "defaultModel"],
+  agent: ["agent"],
+  web: ["web"],
+  computer: ["localAccess"],
+  vpn: ["vpn"],
+  general: ["git", "updates"],
+  security: ["autoLockMinutes"],
+};
+
+const isLocalUrl = (u: string) => /^https?:\/\/(localhost|127\.|0\.0\.0\.0|\[::1\])/i.test(u);
+
+/** What keeps a provider from working, in a few words ("" when nothing). */
+function providerIssue(p: ProviderConfig): string {
+  if (isAgentKind(p.type)) {
+    if (p.type === "acp" && !p.command) return "No command";
+  } else {
+    if (!p.baseUrl) return "No base URL";
+    if (!p.apiKeyRef && !isLocalUrl(p.baseUrl)) return "No API key";
+  }
+  if (p.models.length === 0) return "No models";
+  return "";
+}
+
+/** `code` spans in preset texts. */
+function ticks(s: string): ReactNode {
+  return s.split("`").map((part, i) =>
+    i % 2 ? (
+      <span key={i} className="font-mono">
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  );
+}
+
 export function AppSettingsPage() {
   const { setCustomizeOpen } = useAppearance();
   const [s, setS] = useState<Settings | null>(null);
@@ -85,6 +153,10 @@ export function AppSettingsPage() {
   const [newKeyFor, setNewKeyFor] = useState<number | "web" | null>(null);
   const [installed, setInstalled] = useState<InstalledAgent[] | null>(null);
   const [os, setOs] = useState("");
+  const [tab, setTab] = useSettingsTab(APP_TABS, "models");
+  // the provider whose details are open, and the add-provider dialog
+  const [openIdx, setOpenIdx] = useState<number | null>(null);
+  const [adding, setAdding] = useState(false);
   // the hooks' last results (refreshed after a save: an edited hook starts over)
   const [hookRuns, setHookRuns] = useState<(HookRun | null)[]>([]);
   useEffect(() => {
@@ -125,31 +197,44 @@ export function AppSettingsPage() {
   if (err && !s) return <ErrorBox error={err} />;
   if (!s) return <Loading />;
   const dirty = JSON.stringify(s) !== orig;
+  const base = JSON.parse(orig) as Settings;
+  const tabDirty = (t: AppTab) => (TAB_KEYS[t] ?? []).some((k) => JSON.stringify(s[k]) !== JSON.stringify(base[k]));
 
   // functional: model lists load in the background and land after other edits
   const setProvider = (i: number, p: Partial<ProviderConfig>) =>
     setS((cur) => (cur ? { ...cur, providers: cur.providers.map((x, j) => (j === i ? { ...x, ...p } : x)) } : cur));
+  const uniqueId = (stem: string) => {
+    let id = stem;
+    let n = 2;
+    while (s.providers.some((p) => p.id === id)) id = `${stem}-${n++}`;
+    return id;
+  };
   const addPreset = (idx: number) => {
     const pr = PRESETS[idx];
-    let id = pr.id;
-    let n = 2;
-    while (s.providers.some((p) => p.id === id)) id = `${pr.id}-${n++}`;
+    const id = uniqueId(pr.id);
     if (!pr.needsKey) autoLoad.current.add(id);
     setS({ ...s, providers: [...s.providers, { id, type: pr.type, name: pr.label, baseUrl: pr.baseUrl, apiKeyRef: "", models: pr.models }] });
-  };
-  const uniqueId = (base: string) => {
-    let id = base;
-    let n = 2;
-    while (s.providers.some((p) => p.id === id)) id = `${base}-${n++}`;
-    return id;
+    setOpenIdx(s.providers.length);
+    setAdding(false);
   };
   const addAgent = (a: { kind: AgentKind; label: string; id: string; command: string; args: string[]; models: string[] }) => {
     const id = uniqueId(a.id);
     // ask the CLI for its models unless it is an ACP agent without a command yet
     if (a.command || a.kind !== "acp") autoLoad.current.add(id);
     setS({ ...s, providers: [...s.providers, { id, type: a.kind, name: a.label, baseUrl: "", apiKeyRef: "", models: a.models, command: a.command, args: a.args, env: {} }] });
+    setOpenIdx(s.providers.length);
+    setAdding(false);
+  };
+  const removeProvider = async (i: number) => {
+    const p = s.providers[i];
+    if (!(await confirm({ title: `Remove ${p.name}?`, danger: true, confirmLabel: "Remove" }))) return;
+    setS((cur) => (cur ? { ...cur, providers: cur.providers.filter((_, j) => j !== i) } : cur));
+    setOpenIdx((o) => (o === null || o === i ? null : o > i ? o - 1 : o));
   };
   const allModels = s.providers.flatMap((p) => p.models.map((m) => ({ id: `${p.id}/${m}`, label: `${p.name} · ${p.modelNames?.[m] || m}` })));
+  // agent CLIs found on PATH that are not set up yet
+  const notAdded = (installed ?? []).filter((a) => !s.providers.some((p) => p.type === a.kind && (p.command || a.command) === a.command));
+  const issues = s.providers.filter((p) => providerIssue(p)).length;
 
   async function save() {
     if (!s) return;
@@ -167,56 +252,108 @@ export function AppSettingsPage() {
     }
   }
 
+  const tabs: SettingsTab<AppTab>[] = [
+    {
+      id: "models",
+      label: "Models",
+      icon: <Cpu />,
+      group: "AI",
+      description: "Where the agent's models come from: model APIs, local model servers, or AI tools already installed and logged in on this computer.",
+      keywords: "provider providers api key anthropic openai openrouter ollama lm studio claude code codex gemini antigravity acp opencode default model base url",
+      alert: s.providers.length === 0 ? "No model provider yet" : issues ? `${issues} provider${issues > 1 ? "s need" : " needs"} attention` : undefined,
+    },
+    {
+      id: "agent",
+      label: "Agent",
+      icon: <Bot />,
+      group: "AI",
+      description: "Approvals, notifications, subagents and hooks, for every workspace.",
+      keywords: "approval approvals ask server changes auto full mode notifications desktop subagents subagent model investigator deployer hooks policy audit",
+    },
+    {
+      id: "web",
+      label: "Web access",
+      icon: <Globe />,
+      group: "AI",
+      description: "Web search and page reading for the agent: the default for every workspace.",
+      keywords: "internet search fetch read pages duckduckgo searxng brave tavily proxy socks domains sites",
+    },
+    {
+      id: "mcp",
+      label: "Connected agents",
+      icon: <Plug />,
+      group: "AI",
+      description: "Agents outside opsdeck (Claude Code, Cursor, …) that use this workspace's tools over MCP, with approvals and the audit log.",
+      keywords: "mcp agent access key keys token connect revoke claude code cursor outside external",
+    },
+    {
+      id: "computer",
+      label: "This computer",
+      icon: <Laptop />,
+      group: "System",
+      description: "What the agent may read, write and run on this machine.",
+      keywords: "local access files folders directories read write commands shell ssh config known_hosts",
+    },
+    {
+      id: "vpn",
+      label: "VPN",
+      icon: <ShieldCheck />,
+      group: "System",
+      description: "Root elevation, the single sign-on browser and one-time login codes for VPNs.",
+      keywords: "sudo pkexec root elevate elevation browser sso saml chrome edge sms email one-time code otp ntfy fortigate fortivpn",
+    },
+    {
+      id: "general",
+      label: "General",
+      icon: <SlidersHorizontal />,
+      group: "App",
+      description: "Appearance, updates and the author of Git commits.",
+      keywords: "appearance theme dark light accent density menu updates version release git commit name email author identity",
+    },
+    {
+      id: "security",
+      label: "Security",
+      icon: <KeyRound />,
+      group: "App",
+      description: "Vault auto-lock and the master password.",
+      keywords: "password master vault lock auto-lock idle timeout minutes",
+    },
+  ].map((t) => ({ ...t, dirty: tabDirty(t.id as AppTab) })) as SettingsTab<AppTab>[];
+
   return (
-    <div className="flex-1 overflow-y-auto">
-      <PageHeader
-        icon={<SettingsIcon />}
-        title="App settings"
-        subtitle="Model providers, security and appearance. Applies to all workspaces."
-        actions={
-          <Button variant="primary" icon={<Save className="size-4" />} onClick={save} loading={saving} disabled={!dirty}>
-            Save changes
-          </Button>
-        }
-      />
-      <div className="px-5 pb-8 space-y-4 max-w-4xl">
-        <Card
-          title={
-            <>
-              <Cpu className="size-4 text-muted" /> Model providers
-            </>
-          }
-          actions={
-            <Select
-              value=""
-              onChange={(e) => {
-                if (e.target.value !== "") addPreset(Number(e.target.value));
-              }}
-              className="h-7 text-xs w-44"
-            >
-              <option value="">+ Add API provider…</option>
-              {PRESETS.map((p, i) => (
-                <option key={p.id} value={i}>
-                  {p.label}
-                </option>
-              ))}
-            </Select>
-          }
-        >
-          <div className="mb-4 rounded-lg border border-line bg-panel-2 p-3">
-            <div className="flex items-center gap-2 mb-1">
-              <Bot className="size-4 text-muted" />
-              <span className="font-medium text-[13px]">Local agents</span>
-              <span className="text-[11px] text-faint">use the AI tools you already have installed and logged in — no API key</span>
-            </div>
-            <p className="text-[12px] text-muted mb-2">
-              opsdeck runs the agent on this machine with your own login, turns off its built-in tools and gives it only this workspace&apos;s opsdeck tools — so
-              approvals, secret redaction and the audit log still apply. opsdeck never reads your login.
-            </p>
-            {installed === null && <div className="text-[12px] text-faint">Looking for installed agents…</div>}
-            {installed && installed.length > 0 && (
-              <div className="flex flex-wrap gap-2 mb-2">
-                {installed.map((a) => (
+    <SettingsLayout
+      tabs={tabs}
+      value={tab}
+      onChange={setTab}
+      icon={<SettingsIcon />}
+      title="App settings"
+      subtitle="Apply to all workspaces."
+      actions={
+        <Button variant="primary" icon={<Save className="size-4" />} onClick={save} loading={saving} disabled={!dirty}>
+          Save changes
+        </Button>
+      }
+    >
+      {tab === "models" && (
+        <>
+          <Card
+            title={
+              <>
+                <Cpu className="size-4 text-muted" /> Providers
+                {s.providers.length > 0 && <span className="text-[11.5px] font-normal text-faint tabular-nums">{s.providers.length}</span>}
+              </>
+            }
+            actions={
+              <Button size="sm" variant="primary" icon={<Plus className="size-3.5" />} onClick={() => setAdding(true)}>
+                Add provider
+              </Button>
+            }
+          >
+            {notAdded.length > 0 && (
+              <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-panel-2 px-3 py-2">
+                <Bot className="size-4 text-muted" />
+                <span className="text-[12px] text-muted">Found on this computer, no API key needed:</span>
+                {notAdded.map((a) => (
                   <Button
                     key={a.command}
                     size="xs"
@@ -228,109 +365,40 @@ export function AppSettingsPage() {
                 ))}
               </div>
             )}
-            {installed && installed.length === 0 && <div className="text-[12px] text-faint mb-2">No agent CLI found on PATH. You can still add one and set its command.</div>}
-            <Select
-              value=""
-              onChange={(e) => {
-                if (e.target.value !== "") addAgent(AGENT_PRESETS[Number(e.target.value)]);
-              }}
-              className="h-7 text-xs w-64"
-            >
-              <option value="">+ Add local agent manually…</option>
-              {AGENT_PRESETS.map((a, i) => (
-                <option key={a.kind} value={i}>
-                  {a.label}
-                </option>
-              ))}
-            </Select>
-          </div>
-          {s.providers.length === 0 && (
-            <div className="text-muted text-[13px] py-3">
-              No providers yet. The agent needs at least one. Use <span className="font-medium">Ollama</span> or <span className="font-medium">LM Studio</span> to keep everything on this
-              machine.
-            </div>
-          )}
-          <div className="space-y-3">
-            {s.providers.map((p, i) => (
-              <div key={i} className="rounded-lg border border-line bg-panel-2 p-3 space-y-3">
-                <div className="flex items-center gap-2">
-                  <Badge tone={p.type === "anthropic" ? "accent" : isAgentKind(p.type) ? "ok" : "info"}>{KIND_LABEL[p.type] ?? p.type}</Badge>
-                  <span className="font-medium">{p.name}</span>
-                  <div className="flex-1" />
-                  <IconButton
-                    title="Remove provider"
-                    onClick={async () => {
-                      if (await confirm({ title: `Remove ${p.name}?`, danger: true, confirmLabel: "Remove" })) setS({ ...s, providers: s.providers.filter((_, j) => j !== i) });
-                    }}
-                  >
-                    <Trash2 className="size-3.5" />
-                  </IconButton>
+            {s.providers.length === 0 ? (
+              <div className="py-6 text-center">
+                <div className="text-[13px] font-medium">No providers yet</div>
+                <div className="text-[12px] text-muted mt-1 max-w-md mx-auto">
+                  The agent needs at least one. Use an AI tool you already have, a model API, or <span className="font-medium">Ollama</span> /{" "}
+                  <span className="font-medium">LM Studio</span> to keep everything on this machine.
                 </div>
-                <div className="grid grid-cols-3 gap-3">
-                  <FormField label="ID" help="Prefix for model ids">
-                    <Input mono value={p.id} onChange={(e) => setProvider(i, { id: e.target.value.replace(/[^a-z0-9-]/gi, "").toLowerCase() })} />
-                  </FormField>
-                  <FormField label="Name">
-                    <Input value={p.name} onChange={(e) => setProvider(i, { name: e.target.value })} />
-                  </FormField>
-                  <FormField label="Type">
-                    <Select value={p.type} onChange={(e) => setProvider(i, { type: e.target.value as ProviderConfig["type"] })}>
-                      <option value="anthropic">Anthropic API</option>
-                      <option value="openai">OpenAI-compatible API</option>
-                      <option value="claude-code">Claude Code (local)</option>
-                      <option value="codex">Codex / ChatGPT (local)</option>
-                      <option value="gemini-cli">Gemini CLI (local)</option>
-                      <option value="antigravity">Antigravity CLI (local)</option>
-                      <option value="acp">ACP agent (local)</option>
-                    </Select>
-                  </FormField>
-                </div>
-                {isAgentKind(p.type) ? (
-                  <>
-                    <div className="text-[12px] text-muted">{AGENT_PRESETS.find((a) => a.kind === p.type)?.login}</div>
-                    <div className="grid grid-cols-[1fr_2fr] gap-3">
-                      <FormField label="Command" help={p.type === "acp" ? "Agent executable" : "Leave empty to use the default on PATH"}>
-                        <Input mono value={p.command ?? ""} onChange={(e) => setProvider(i, { command: e.target.value })} placeholder={AGENT_PRESETS.find((a) => a.kind === p.type)?.command || "opencode"} />
-                      </FormField>
-                      <FormField label="Arguments" help={p.type === "acp" ? "e.g. acp  (for opencode)" : "Extra arguments (optional)"}>
-                        <ChipInput mono value={p.args ?? []} onChange={(a) => setProvider(i, { args: a })} placeholder="argument…" />
-                      </FormField>
-                    </div>
-                    <ModelChooser p={p} onChange={(v) => setProvider(i, v)} autoLoad={autoLoad.current.has(p.id)} />
-                  </>
-                ) : (
-                  <>
-                <FormField label="Base URL">
-                  <Input mono value={p.baseUrl} onChange={(e) => setProvider(i, { baseUrl: e.target.value })} />
-                </FormField>
-                <FormField label="API key" help="Stored in your global vault as a token item. Leave empty for local servers.">
-                  <div className="flex gap-2">
-                    <Select
-                      value={p.apiKeyRef}
-                      onChange={(e) => (e.target.value === "__new" ? setNewKeyFor(i) : setProvider(i, { apiKeyRef: e.target.value }))}
-                      className="font-mono text-xs"
-                    >
-                      <option value="">— none —</option>
-                      {p.apiKeyRef && !tokens.some((t) => t.ref === p.apiKeyRef) && <option value={p.apiKeyRef}>{p.apiKeyRef}</option>}
-                      {tokens.map((t) => (
-                        <option key={t.id} value={t.ref}>
-                          {t.name}
-                        </option>
-                      ))}
-                      <option value="__new">+ Add API key to vault…</option>
-                    </Select>
-                  </div>
-                </FormField>
-                <ModelChooser p={p} onChange={(v) => setProvider(i, v)} autoLoad={autoLoad.current.has(p.id)} />
-                  </>
-                )}
+                <Button className="mt-3" icon={<Plus className="size-3.5" />} onClick={() => setAdding(true)}>
+                  Add provider
+                </Button>
               </div>
-            ))}
-          </div>
+            ) : (
+              <div className="space-y-2">
+                {s.providers.map((p, i) => (
+                  <ProviderRow
+                    key={i}
+                    p={p}
+                    open={openIdx === i}
+                    onToggle={() => setOpenIdx((o) => (o === i ? null : i))}
+                    onChange={(v) => setProvider(i, v)}
+                    onRemove={() => void removeProvider(i)}
+                    tokens={tokens}
+                    onNewKey={() => setNewKeyFor(i)}
+                    autoLoad={autoLoad.current.has(p.id)}
+                    isDefault={!!s.defaultModel && s.defaultModel.startsWith(`${p.id}/`)}
+                  />
+                ))}
+              </div>
+            )}
+          </Card>
           {allModels.length > 0 && (
-            <div className="mt-4">
-              <FormField label="Default model">
-                <Select value={s.defaultModel} onChange={(e) => setS({ ...s, defaultModel: e.target.value })} className="font-mono text-xs">
+            <Card title="Default model">
+              <FormField label="Model for new sessions" help="New agent sessions start with this model, unless a workspace sets its own.">
+                <Select value={s.defaultModel} onChange={(e) => setS({ ...s, defaultModel: e.target.value })} className="font-mono text-xs max-w-md">
                   <option value="">— first available —</option>
                   {s.defaultModel && !allModels.some((m) => m.id === s.defaultModel) && <option value={s.defaultModel}>{s.defaultModel}</option>}
                   {allModels.map((m) => (
@@ -340,75 +408,120 @@ export function AppSettingsPage() {
                   ))}
                 </Select>
               </FormField>
-            </div>
+            </Card>
           )}
-        </Card>
+        </>
+      )}
 
-        <Card
-          title={
-            <>
-              <Laptop className="size-4 text-muted" /> This computer
-            </>
-          }
-        >
+      {tab === "agent" && (
+        <>
+          <Card title="Approvals and notifications">
+            <div className="space-y-3">
+              <Toggle
+                checked={!s.agent?.autoServerChanges}
+                onChange={(v) => setS({ ...s, agent: { ...s.agent!, autoServerChanges: !v } })}
+                label={
+                  <span>
+                    Ask before every change on a server, in every mode{" "}
+                    <span className="text-faint">(hosts, clusters, pushes and merges — off: Auto and Full change servers without asking)</span>
+                  </span>
+                }
+              />
+              <Toggle checked={!s.agent?.noNotifications} onChange={(v) => setS({ ...s, agent: { ...s.agent!, noNotifications: !v } })} label="Desktop notifications" />
+              <div className="text-xs text-muted">
+                An approval or a question of any agent — opsdeck&apos;s own or one connected over MCP — shows up on every page with Approve and Deny. When no opsdeck window
+                has the focus, opsdeck also shows a desktop notification.
+              </div>
+            </div>
+          </Card>
+          <Card
+            title={
+              <>
+                <Users className="size-4 text-muted" /> Subagents
+              </>
+            }
+          >
+            <div className="text-xs text-muted mb-3">
+              The agent can hand work to subagents with their own context: <b>investigator</b> (read-only; several run in parallel) and <b>deployer</b> (carries out a planned
+              change with the usual approvals), plus a workspace&apos;s own in <span className="font-mono">agents/*.md</span>. A cheaper, faster model is a good fit for
+              investigators.
+            </div>
+            <Toggle checked={!s.agent?.noSubagents} onChange={(v) => setS({ ...s, agent: { ...s.agent!, noSubagents: !v } })} label="Allow subagents" />
+            <div className={cx("mt-3 max-w-md", s.agent?.noSubagents && "opacity-50")}>
+              <FormField label="Subagent model" help="Empty: the session's model (local agent CLIs cannot run subagents; then the first API model is used)">
+                <Select
+                  value={s.agent?.subagentModel ?? ""}
+                  onChange={(e) => setS({ ...s, agent: { ...s.agent!, subagentModel: e.target.value } })}
+                  className="font-mono text-xs"
+                  disabled={s.agent?.noSubagents}
+                >
+                  <option value="">— the session&apos;s model —</option>
+                  {s.agent?.subagentModel && !allModels.some((m) => m.id === s.agent?.subagentModel) && <option value={s.agent.subagentModel}>{s.agent.subagentModel}</option>}
+                  {s.providers
+                    .filter((p) => !isAgentKind(p.type))
+                    .flatMap((p) => p.models.map((m) => ({ id: `${p.id}/${m}`, label: `${p.name} · ${p.modelNames?.[m] || m}` })))
+                    .map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.label}
+                      </option>
+                    ))}
+                </Select>
+              </FormField>
+            </div>
+          </Card>
+          <Card
+            title={
+              <>
+                <Webhook className="size-4 text-muted" /> Hooks
+              </>
+            }
+          >
+            <div className="text-xs text-muted mb-3">
+              Commands on this computer that run around the agent&apos;s work, with the event as JSON on stdin — a policy check before tool calls, an audit log, a chat message
+              when a turn ends. Workspaces can bring their own hooks; those run only after you trust them in the workspace&apos;s settings.
+            </div>
+            <HooksEditor
+              hooks={s.agent?.hooks ?? []}
+              onChange={(hooks) => setS({ ...s, agent: { ...s.agent!, hooks } })}
+              canAllow
+              runs={hookRuns}
+              workspaces={workspaces.map((w) => w.name)}
+            />
+          </Card>
+        </>
+      )}
+
+      {tab === "web" && (
+        <Card>
+          <WebSection value={s.web!} onChange={(web) => setS({ ...s, web })} tokens={tokens} onNewKey={() => setNewKeyFor("web")} />
+        </Card>
+      )}
+
+      {tab === "mcp" && (
+        <Card>
+          <AgentAccessSection />
+        </Card>
+      )}
+
+      {tab === "computer" && (
+        <Card>
           <div className="space-y-4">
             <div className="text-xs text-muted leading-relaxed">
               Lets the agent work with this machine like a coding harness does: read your files (e.g. <span className="font-mono">~/.ssh/config</span>,{" "}
-              <span className="font-mono">known_hosts</span>, a project folder), write files, run local commands, and import your SSH keys straight into the
-              vault without the model ever seeing them. In Ask mode reads outside the workspace ask once per folder, credential files per file, and every
-              write and command asks; in Auto mode all of it runs except destructive commands, credential files and the vault; in Full mode nothing asks.
-              opsdeck's own vault, login token and settings are never accessible.
+              <span className="font-mono">known_hosts</span>, a project folder), write files, run local commands, and import your SSH keys straight into the vault without the
+              model ever seeing them. In Ask mode reads outside the workspace ask once per folder, credential files per file, and every write and command asks; in Auto mode all
+              of it runs except destructive commands, credential files and the vault; in Full mode nothing asks. opsdeck&apos;s own vault, login token and settings are never
+              accessible.
             </div>
             <Toggle
               checked={!s.localAccess.disabled}
               onChange={(v) => setS({ ...s, localAccess: { ...s.localAccess, disabled: !v } })}
               label="Allow the agent to access this computer"
             />
-            <Toggle
-              checked={!s.agent?.autoServerChanges}
-              onChange={(v) => setS({ ...s, agent: { ...s.agent!, autoServerChanges: !v } })}
-              label={
-                <span>
-                  Ask before every change on a server, in every mode{" "}
-                  <span className="text-faint">(hosts, clusters, pushes and merges — off: Auto and Full change servers without asking)</span>
-                </span>
-              }
-            />
-            <FormField
-              label="Run system-mode VPNs with"
-              help="System (TUN) VPNs need root. auto = sudo when opsdeck is not root: sudo asks for your password in the system's password dialog (none with passwordless sudo for openvpn, openconnect, openfortivpn and wg-quick); pkexec shows polkit's dialog (Linux only). Userspace VPNs never need this."
-            >
-              <Select value={s.vpn.elevate || "auto"} onChange={(e) => setS({ ...s, vpn: { ...s.vpn, elevate: e.target.value as Settings["vpn"]["elevate"] } })}>
-                <option value="auto">auto (sudo when not root)</option>
-                <option value="sudo">sudo</option>
-                {/* polkit is Linux's; elsewhere opsdeck runs sudo for pkexec */}
-                {os === "linux" || s.vpn.elevate === "pkexec" ? <option value="pkexec">pkexec{os && os !== "linux" ? " (Linux only: sudo is used)" : ""}</option> : null}
-                <option value="none">none (opsdeck runs as root)</option>
-              </Select>
-            </FormField>
-            <FormField
-              label="Browser for VPN single sign-on"
-              help="Chrome, Edge, Chromium or Brave that opsdeck opens as a login window for SAML VPNs. Empty = detect automatically."
-            >
-              <Input mono value={s.vpn.browser} onChange={(e) => setS({ ...s, vpn: { ...s.vpn, browser: e.target.value } })} placeholder="auto-detect (google-chrome, msedge, chromium…)" />
-            </FormField>
-            <div className="grid grid-cols-2 gap-3">
-              <FormField label="Git commit name" help="Author of commits made in workspace repositories. Empty = the access token's owner on GitLab/GitHub.">
-                <Input value={s.git.name} onChange={(e) => setS({ ...s, git: { ...s.git, name: e.target.value } })} placeholder="from the token" />
-              </FormField>
-              <FormField label="Git commit email" help="Agent commits also carry an Opsdeck-Agent-Session trailer.">
-                <Input value={s.git.email} onChange={(e) => setS({ ...s, git: { ...s.git, email: e.target.value } })} placeholder="from the token" />
-              </FormField>
-            </div>
             {!s.localAccess.disabled && (
               <>
                 <FormField label="Folders the agent may read without asking" help="Absolute paths or ~/… — e.g. ~/projects. Credential files inside them (.env, keys) still ask.">
-                  <ChipInput
-                    mono
-                    value={s.localAccess.allowedDirs}
-                    onChange={(v) => setS({ ...s, localAccess: { ...s.localAccess, allowedDirs: v } })}
-                    placeholder="~/projects"
-                  />
+                  <ChipInput mono value={s.localAccess.allowedDirs} onChange={(v) => setS({ ...s, localAccess: { ...s.localAccess, allowedDirs: v } })} placeholder="~/projects" />
                 </FormField>
                 <Toggle
                   checked={s.localAccess.autoReadCommands}
@@ -423,151 +536,138 @@ export function AppSettingsPage() {
             )}
           </div>
         </Card>
+      )}
 
-        <Card
-          title={
-            <>
-              <Globe className="size-4 text-muted" /> Web access
-            </>
-          }
-        >
-          <WebSection value={s.web!} onChange={(web) => setS({ ...s, web })} tokens={tokens} onNewKey={() => setNewKeyFor("web")} />
-        </Card>
+      {tab === "vpn" && (
+        <>
+          <Card title="System VPNs and single sign-on">
+            <div className="space-y-4">
+              <FormField
+                label="Run system-mode VPNs with"
+                help="System (TUN) VPNs need root. auto = sudo when opsdeck is not root: sudo asks for your password in the system's password dialog (none with passwordless sudo for openvpn, openconnect, openfortivpn and wg-quick); pkexec shows polkit's dialog (Linux only). Userspace VPNs never need this."
+              >
+                <Select value={s.vpn.elevate || "auto"} onChange={(e) => setS({ ...s, vpn: { ...s.vpn, elevate: e.target.value as Settings["vpn"]["elevate"] } })}>
+                  <option value="auto">auto (sudo when not root)</option>
+                  <option value="sudo">sudo</option>
+                  {/* polkit is Linux's; elsewhere opsdeck runs sudo for pkexec */}
+                  {os === "linux" || s.vpn.elevate === "pkexec" ? <option value="pkexec">pkexec{os && os !== "linux" ? " (Linux only: sudo is used)" : ""}</option> : null}
+                  <option value="none">none (opsdeck runs as root)</option>
+                </Select>
+              </FormField>
+              <FormField
+                label="Browser for VPN single sign-on"
+                help="Chrome, Edge, Chromium or Brave that opsdeck opens as a login window for SAML VPNs. Empty = detect automatically."
+              >
+                <Input mono value={s.vpn.browser} onChange={(e) => setS({ ...s, vpn: { ...s.vpn, browser: e.target.value } })} placeholder="auto-detect (google-chrome, msedge, chromium…)" />
+              </FormField>
+            </div>
+          </Card>
+          <Card
+            title={
+              <>
+                <MessageSquareText className="size-4 text-muted" /> One-time codes (SMS, email)
+              </>
+            }
+          >
+            <VPNCodesSection value={s.vpn.codes} onChange={(codes) => setS({ ...s, vpn: { ...s.vpn, codes } })} tokens={tokens} reloadTokens={loadTokens} />
+          </Card>
+        </>
+      )}
 
-        <Card
-          title={
-            <>
-              <Plug className="size-4 text-agent-ink" /> Agent access (MCP)
-            </>
-          }
-        >
-          <AgentAccessSection />
-        </Card>
-
-        <Card
-          title={
-            <>
-              <Bot className="size-4 text-muted" /> Agent harness
-            </>
-          }
-        >
-          <div className="space-y-4">
-            <div>
-              <div className="text-[13px] font-medium mb-1">When an agent waits for you</div>
-              <div className="text-xs text-muted mb-2">
-                An approval or a question of any agent — opsdeck&apos;s own or one connected over MCP — shows up on every page with Approve and Deny. When no opsdeck
-                window has the focus, opsdeck also shows a desktop notification.
-              </div>
-              <Toggle
-                checked={!s.agent?.noNotifications}
-                onChange={(v) => setS({ ...s, agent: { ...s.agent!, noNotifications: !v } })}
-                label="Desktop notifications"
+      {tab === "general" && (
+        <>
+          <Card
+            title={
+              <>
+                <Palette className="size-4 text-muted" /> Appearance
+              </>
+            }
+          >
+            <div className="flex flex-wrap items-center gap-3">
+              <Segmented
+                value={theme}
+                onChange={setTheme}
+                options={[
+                  {
+                    id: "dark",
+                    label: (
+                      <>
+                        <Moon className="size-3" /> Dark
+                      </>
+                    ),
+                  },
+                  {
+                    id: "light",
+                    label: (
+                      <>
+                        <Sun className="size-3" /> Light
+                      </>
+                    ),
+                  },
+                ]}
               />
+              <Button size="sm" icon={<SlidersHorizontal className="size-3.5" />} onClick={() => setCustomizeOpen(true)}>
+                Accent, density, menu…
+              </Button>
+              <span className="text-[11.5px] text-faint">Saved in this browser.</span>
             </div>
-            <div>
-              <div className="text-[13px] font-medium mb-1">Subagents</div>
-              <div className="text-xs text-muted mb-2">
-                The agent can hand work to subagents with their own context: <b>investigator</b> (read-only; several run in parallel) and <b>deployer</b> (carries out a
-                planned change with the usual approvals), plus a workspace&apos;s own in <span className="font-mono">agents/*.md</span>. A cheaper, faster model is a good fit
-                for investigators.
-              </div>
-              <Toggle checked={!s.agent?.noSubagents} onChange={(v) => setS({ ...s, agent: { ...s.agent!, noSubagents: !v } })} label="Allow subagents" />
-              <div className={cx("mt-3 max-w-md", s.agent?.noSubagents && "opacity-50")}>
-                <FormField label="Subagent model" help="Empty: the session's model (local agent CLIs cannot run subagents; then the first API model is used)">
-                  <Select value={s.agent?.subagentModel ?? ""} onChange={(e) => setS({ ...s, agent: { ...s.agent!, subagentModel: e.target.value } })} className="font-mono text-xs" disabled={s.agent?.noSubagents}>
-                    <option value="">— the session&apos;s model —</option>
-                    {s.agent?.subagentModel && !allModels.some((m) => m.id === s.agent?.subagentModel) && <option value={s.agent.subagentModel}>{s.agent.subagentModel}</option>}
-                    {s.providers
-                      .filter((p) => !isAgentKind(p.type))
-                      .flatMap((p) => p.models.map((m) => ({ id: `${p.id}/${m}`, label: `${p.name} · ${p.modelNames?.[m] || m}` })))
-                      .map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.label}
-                        </option>
-                      ))}
-                  </Select>
-                </FormField>
-              </div>
+          </Card>
+          <Card
+            title={
+              <>
+                <Sparkles className="size-4 text-muted" /> Updates
+              </>
+            }
+          >
+            <UpdatesSection autoCheck={!s.updates?.noCheck} setAutoCheck={(v) => setS({ ...s, updates: { noCheck: !v } })} />
+          </Card>
+          <Card
+            title={
+              <>
+                <GitCommitHorizontal className="size-4 text-muted" /> Git identity
+              </>
+            }
+          >
+            <div className="grid sm:grid-cols-2 gap-3">
+              <FormField label="Commit name" help="Author of commits made in workspace repositories. Empty = the access token's owner on GitLab/GitHub.">
+                <Input value={s.git.name} onChange={(e) => setS({ ...s, git: { ...s.git, name: e.target.value } })} placeholder="from the token" />
+              </FormField>
+              <FormField label="Commit email" help="Agent commits also carry an Opsdeck-Agent-Session trailer.">
+                <Input value={s.git.email} onChange={(e) => setS({ ...s, git: { ...s.git, email: e.target.value } })} placeholder="from the token" />
+              </FormField>
             </div>
-            <div className="border-t border-line pt-4">
-              <div className="text-[13px] font-medium mb-1 flex items-center gap-1.5">
-                <Webhook className="size-3.5 text-muted" /> Hooks
-              </div>
-              <div className="text-xs text-muted mb-3">
-                Commands on this computer that run around the agent&apos;s work, with the event as JSON on stdin — a policy check before tool calls, an audit log, a chat
-                message when a turn ends. Workspaces can bring their own hooks; those run only after you trust them in the workspace&apos;s settings.
-              </div>
-              <HooksEditor
-                hooks={s.agent?.hooks ?? []}
-                onChange={(hooks) => setS({ ...s, agent: { ...s.agent!, hooks } })}
-                canAllow
-                runs={hookRuns}
-                workspaces={workspaces.map((w) => w.name)}
-              />
+          </Card>
+        </>
+      )}
+
+      {tab === "security" && (
+        <>
+          <Card
+            title={
+              <>
+                <Lock className="size-4 text-muted" /> Vault
+              </>
+            }
+          >
+            <div className="max-w-xs">
+              <FormField label="Auto-lock after (minutes)" help="The vault locks itself after this much inactivity. 0 = never (not recommended).">
+                <Input type="number" min={0} value={s.autoLockMinutes} onChange={(e) => setS({ ...s, autoLockMinutes: Math.max(0, Number(e.target.value) || 0) })} />
+              </FormField>
             </div>
-          </div>
-        </Card>
+          </Card>
+          <Card
+            title={
+              <>
+                <KeyRound className="size-4 text-muted" /> Master password
+              </>
+            }
+          >
+            <ChangePassword />
+          </Card>
+        </>
+      )}
 
-        <Card
-          title={
-            <>
-              <MessageSquareText className="size-4 text-muted" /> One-time VPN codes (SMS, email)
-            </>
-          }
-        >
-          <VPNCodesSection
-            value={s.vpn.codes}
-            onChange={(codes) => setS({ ...s, vpn: { ...s.vpn, codes } })}
-            tokens={tokens}
-            reloadTokens={loadTokens}
-          />
-        </Card>
-
-        <Card
-          title={
-            <>
-              <KeyRound className="size-4 text-muted" /> Security
-            </>
-          }
-        >
-          <div className="grid grid-cols-2 gap-6">
-            <FormField label="Auto-lock after (minutes)" help="The vault locks itself after this much inactivity. 0 = never (not recommended).">
-              <Input type="number" min={0} value={s.autoLockMinutes} onChange={(e) => setS({ ...s, autoLockMinutes: Math.max(0, Number(e.target.value) || 0) })} />
-            </FormField>
-          </div>
-          <ChangePassword />
-        </Card>
-
-        <Card
-          title={
-            <>
-              <Sparkles className="size-4 text-muted" /> Updates
-            </>
-          }
-        >
-          <UpdatesSection
-            autoCheck={!s.updates?.noCheck}
-            setAutoCheck={(v) => setS({ ...s, updates: { noCheck: !v } })}
-          />
-        </Card>
-
-        <Card title="Appearance">
-          <div className="flex flex-wrap items-center gap-3">
-            <Segmented
-              value={theme}
-              onChange={setTheme}
-              options={[
-                { id: "dark", label: <><Moon className="size-3" /> Dark</> },
-                { id: "light", label: <><Sun className="size-3" /> Light</> },
-              ]}
-            />
-            <Button size="sm" icon={<SlidersHorizontal className="size-3.5" />} onClick={() => setCustomizeOpen(true)}>
-              Accent, density, menu…
-            </Button>
-            <span className="text-[11.5px] text-faint">Saved in this browser.</span>
-          </div>
-        </Card>
-      </div>
+      <AddProviderModal open={adding} onClose={() => setAdding(false)} installed={installed} onAddApi={addPreset} onAddAgent={addAgent} />
       <VaultItemModal
         open={newKeyFor !== null}
         onClose={() => setNewKeyFor(null)}
@@ -580,7 +680,197 @@ export function AppSettingsPage() {
           else if (newKeyFor !== null) setProvider(newKeyFor, { apiKeyRef: it.ref });
         }}
       />
+    </SettingsLayout>
+  );
+}
+
+/** One provider: a summary row that opens to its settings. */
+function ProviderRow({
+  p,
+  open,
+  onToggle,
+  onChange,
+  onRemove,
+  tokens,
+  onNewKey,
+  autoLoad,
+  isDefault,
+}: {
+  p: ProviderConfig;
+  open: boolean;
+  onToggle: () => void;
+  onChange: (v: Partial<ProviderConfig>) => void;
+  onRemove: () => void;
+  tokens: Item[];
+  onNewKey: () => void;
+  autoLoad: boolean;
+  isDefault: boolean;
+}) {
+  const agent = isAgentKind(p.type);
+  const preset = AGENT_PRESETS.find((a) => a.kind === p.type);
+  const issue = providerIssue(p);
+  const keyName = p.apiKeyRef ? (tokens.find((t) => t.ref === p.apiKeyRef)?.name ?? p.apiKeyRef) : "";
+  return (
+    <div className={cx("rounded-lg border bg-panel-2", open ? "border-line-strong" : "border-line")}>
+      <div className="flex items-center gap-2 pl-2 pr-1.5 h-11">
+        <button type="button" onClick={onToggle} aria-expanded={open} className="flex-1 min-w-0 h-full flex items-center gap-2 text-left">
+          <ChevronRight className={cx("size-3.5 shrink-0 text-faint transition-transform", open && "rotate-90")} />
+          {agent ? <Bot className="size-4 shrink-0 text-ok" /> : <Cloud className="size-4 shrink-0 text-info" />}
+          <span className="font-medium truncate">{p.name || p.id}</span>
+          <span className="text-[11.5px] text-faint truncate max-sm:hidden">{KIND_LABEL[p.type] ?? p.type}</span>
+          <span className="flex-1" />
+          {isDefault && <Badge tone="accent">default</Badge>}
+          {issue ? (
+            <Badge tone="warn">
+              <AlertTriangle className="size-3" /> {issue}
+            </Badge>
+          ) : (
+            <span className="text-[11.5px] text-muted whitespace-nowrap tabular-nums">
+              {!agent && keyName && <span className="max-sm:hidden">{keyName} · </span>}
+              {p.models.length} model{p.models.length === 1 ? "" : "s"}
+            </span>
+          )}
+        </button>
+        <IconButton title="Remove provider" onClick={onRemove}>
+          <Trash2 className="size-3.5" />
+        </IconButton>
+      </div>
+      {/* kept mounted while closed: the model list and its loading survive */}
+      <div className={cx("border-t border-line p-3 space-y-3", !open && "hidden")}>
+        {agent ? (
+          <>
+            {preset && <div className="text-[12px] text-muted">{ticks(preset.login)}</div>}
+            <div className="grid sm:grid-cols-2 gap-3">
+              <FormField label="Name">
+                <Input value={p.name} onChange={(e) => onChange({ name: e.target.value })} />
+              </FormField>
+              <FormField label="Command" help={p.type === "acp" ? "Agent executable" : "Leave empty to use the default on PATH"}>
+                <Input mono value={p.command ?? ""} onChange={(e) => onChange({ command: e.target.value })} placeholder={preset?.command || "opencode"} />
+              </FormField>
+            </div>
+            <FormField label="Arguments" help={p.type === "acp" ? "e.g. acp  (for opencode)" : "Extra arguments (optional)"}>
+              <ChipInput mono value={p.args ?? []} onChange={(a) => onChange({ args: a })} placeholder="argument…" />
+            </FormField>
+          </>
+        ) : (
+          <>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <FormField label="Name">
+                <Input value={p.name} onChange={(e) => onChange({ name: e.target.value })} />
+              </FormField>
+              <FormField label="Base URL">
+                <Input mono value={p.baseUrl} onChange={(e) => onChange({ baseUrl: e.target.value })} placeholder="https://…/v1" />
+              </FormField>
+            </div>
+            <FormField label="API key" help="Stored in your global vault as a token item. Leave empty for local servers.">
+              <Select value={p.apiKeyRef} onChange={(e) => (e.target.value === "__new" ? onNewKey() : onChange({ apiKeyRef: e.target.value }))} className="font-mono text-xs">
+                <option value="">— none —</option>
+                {p.apiKeyRef && !tokens.some((t) => t.ref === p.apiKeyRef) && <option value={p.apiKeyRef}>{p.apiKeyRef}</option>}
+                {tokens.map((t) => (
+                  <option key={t.id} value={t.ref}>
+                    {t.name}
+                  </option>
+                ))}
+                <option value="__new">+ Add API key to vault…</option>
+              </Select>
+            </FormField>
+          </>
+        )}
+        <ModelChooser p={p} onChange={onChange} autoLoad={autoLoad} />
+        <details className="group">
+          <summary className="cursor-pointer select-none text-[12px] text-muted hover:text-fg w-fit">Advanced</summary>
+          <div className="grid sm:grid-cols-2 gap-3 mt-3">
+            <FormField label="ID" help="Prefix of this provider's model ids, e.g. id/model">
+              <Input mono value={p.id} onChange={(e) => onChange({ id: e.target.value.replace(/[^a-z0-9-]/gi, "").toLowerCase() })} />
+            </FormField>
+            <FormField label="Type">
+              <Select value={p.type} onChange={(e) => onChange({ type: e.target.value as ProviderConfig["type"] })}>
+                <option value="anthropic">Anthropic API</option>
+                <option value="openai">OpenAI-compatible API</option>
+                <option value="claude-code">Claude Code (local)</option>
+                <option value="codex">Codex / ChatGPT (local)</option>
+                <option value="gemini-cli">Gemini CLI (local)</option>
+                <option value="antigravity">Antigravity CLI (local)</option>
+                <option value="acp">ACP agent (local)</option>
+              </Select>
+            </FormField>
+          </div>
+        </details>
+      </div>
     </div>
+  );
+}
+
+function AddProviderModal({
+  open,
+  onClose,
+  installed,
+  onAddApi,
+  onAddAgent,
+}: {
+  open: boolean;
+  onClose: () => void;
+  installed: InstalledAgent[] | null;
+  onAddApi: (idx: number) => void;
+  onAddAgent: (a: { kind: AgentKind; label: string; id: string; command: string; args: string[]; models: string[] }) => void;
+}) {
+  const found = installed ?? [];
+  const others = AGENT_PRESETS.filter((a) => a.kind === "acp" || !found.some((f) => f.kind === a.kind));
+  return (
+    <Modal open={open} onClose={onClose} title="Add a provider" icon={<Plus />} width={680}>
+      <div className="space-y-5">
+        <section>
+          <h3 className="text-[13px] font-semibold flex items-center gap-1.5">
+            <Bot className="size-4 text-ok" /> AI tools on this computer
+          </h3>
+          <p className="text-[12px] text-muted mt-0.5 mb-2.5">
+            An agent CLI you already have and are logged in to — no API key. opsdeck turns off its built-in tools and gives it only the workspace&apos;s opsdeck tools, so
+            approvals, secret redaction and the audit log still apply. opsdeck never reads your login.
+          </p>
+          {installed === null && <div className="text-[12px] text-faint mb-2">Looking for installed agents…</div>}
+          <div className="grid sm:grid-cols-2 gap-2">
+            {found.map((a) => (
+              <Choice
+                key={a.command}
+                title={a.name}
+                meta={a.version}
+                tag={<Badge tone="ok">installed</Badge>}
+                hint={ticks(AGENT_PRESETS.find((x) => x.kind === a.kind)?.login ?? "")}
+                onClick={() => onAddAgent({ kind: a.kind, label: a.name, id: a.command, command: a.command, args: a.args ?? [], models: a.models })}
+              />
+            ))}
+            {others.map((a) => (
+              <Choice key={a.kind} title={a.label} hint={ticks(a.login)} onClick={() => onAddAgent(a)} />
+            ))}
+          </div>
+        </section>
+        <section>
+          <h3 className="text-[13px] font-semibold flex items-center gap-1.5">
+            <Cloud className="size-4 text-info" /> Model APIs
+          </h3>
+          <p className="text-[12px] text-muted mt-0.5 mb-2.5">A model API with a key from your global vault, or a model server on this computer.</p>
+          <div className="grid sm:grid-cols-2 gap-2">
+            {PRESETS.map((p, i) => (
+              <Choice key={p.id} title={p.label} hint={p.hint} tag={<Badge tone={p.needsKey ? "neutral" : "ok"}>{p.needsKey ? "API key" : "no key"}</Badge>} onClick={() => onAddApi(i)} />
+            ))}
+          </div>
+        </section>
+      </div>
+    </Modal>
+  );
+}
+
+function Choice({ title, meta, hint, tag, onClick }: { title: string; meta?: string; hint?: ReactNode; tag?: ReactNode; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="text-left rounded-lg border border-line bg-panel-2 p-2.5 transition-colors hover:border-accent/60 hover:bg-panel-3">
+      <span className="flex items-center gap-2">
+        <span className="font-medium text-[13px] truncate">{title}</span>
+        {meta && <span className="font-mono text-[11px] text-faint truncate">{meta}</span>}
+        <span className="flex-1" />
+        {tag}
+      </span>
+      {hint && <span className="block text-[11.5px] text-muted mt-1 leading-snug line-clamp-2">{hint}</span>}
+    </button>
   );
 }
 
@@ -851,9 +1141,8 @@ function ChangePassword() {
   const st = passwordStrength(n);
   const ok = o && n.length >= 10 && n === n2;
   return (
-    <div className="mt-5 border-t border-line pt-4">
-      <div className="text-[13px] font-medium mb-2">Change master password</div>
-      <div className="grid grid-cols-3 gap-3 items-start">
+    <div>
+      <div className="grid sm:grid-cols-3 gap-3 items-start">
         <FormField label="Current password">
           <Input type="password" value={o} onChange={(e) => setO(e.target.value)} />
         </FormField>
@@ -868,7 +1157,6 @@ function ChangePassword() {
         className="mt-3"
         disabled={!ok}
         loading={busy}
-        icon={<Plus className="size-3.5 hidden" />}
         onClick={async () => {
           setBusy(true);
           try {

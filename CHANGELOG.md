@@ -3,6 +3,13 @@
 All notable changes to opsdeck. Versions follow [semantic versioning](https://semantic-version.org);
 each release's section becomes its notes on GitHub.
 
+## Unreleased
+
+### Changed
+
+- **Settings are split into sections.** App settings show their sections as tabs under the header, in groups: Models, Agent, Web access and Connected agents; This computer and VPN; General and Security. A filter finds the right section by keyword (*proxy*, *password*, *sudo*…), sections with unsaved changes are marked, and one Save button still saves everything. Workspace settings have sections too: General, Agent, Permissions, MCP servers, Export & delete. The section is in the address (`?tab=…`), so links open it directly.
+- **Simpler model provider setup.** One *Add provider* dialog lists the AI tools found on this computer, other local agents and model APIs (including any other OpenAI-compatible server). Each provider is a row with its type, model count and what is missing (an API key, models); it opens to its settings, with the ID and type under *Advanced*.
+
 ## [1.2.2] — 2026-12-05
 
 ### Fixed

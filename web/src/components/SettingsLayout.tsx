@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Search } from "lucide-react";
 import { PageHeader, cx } from "./ui";
@@ -47,8 +47,9 @@ function matches<T extends string>(t: SettingsTab<T>, q: string): boolean {
 }
 
 /**
- * A settings page: its sections as a row of tabs under the header, a filter
- * in the header that narrows the tabs, and the selected section below.
+ * A settings page: its sections as tabs under the header (they wrap, never
+ * scroll), a filter in the header that narrows the tabs, and the selected
+ * section below.
  */
 export function SettingsLayout<T extends string>({
   tabs,
@@ -71,11 +72,6 @@ export function SettingsLayout<T extends string>({
   children: ReactNode;
 }) {
   const [q, setQ] = useState("");
-  // the selected tab stays in view when the row scrolls (narrow windows)
-  const activeRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    activeRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [value]);
   const shown = q.trim() ? tabs.filter((t) => matches(t, q)) : tabs;
   const current = tabs.find((t) => t.id === value) ?? tabs[0];
 
@@ -105,31 +101,31 @@ export function SettingsLayout<T extends string>({
           </>
         }
       />
-      <div className="shrink-0 flex items-center gap-3 border-b border-line px-4 sm:px-5">
-        <div role="tablist" aria-label="Settings sections" className="flex-1 min-w-0 flex items-center gap-0.5 overflow-x-auto">
+      <div className="shrink-0 border-b border-line px-4 sm:px-5 pb-3">
+        <div role="tablist" aria-label="Settings sections" className="inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-lg border border-line bg-panel-2 p-0.5">
           {shown.map((t, i) => (
             <Fragment key={t.id}>
-              {i > 0 && t.group !== shown[i - 1].group && <span aria-hidden className="mx-1.5 h-4 w-px shrink-0 bg-line" />}
+              {i > 0 && t.group !== shown[i - 1].group && <span aria-hidden className="mx-1 h-4 w-px bg-line" />}
               <button
-                ref={t.id === value ? activeRef : undefined}
                 type="button"
                 role="tab"
                 aria-selected={t.id === value}
                 onClick={() => onChange(t.id)}
                 className={cx(
-                  "relative h-10 shrink-0 px-2.5 flex items-center gap-1.5 text-[13px] whitespace-nowrap transition-colors [&>svg]:size-3.5 [&>svg]:shrink-0",
-                  t.id === value ? "text-fg font-medium [&>svg]:text-accent" : "text-muted hover:text-fg [&>svg]:text-faint",
+                  "h-7 rounded-md px-2.5 flex items-center gap-1.5 text-[12.5px] font-medium whitespace-nowrap transition-colors [&>svg]:size-3.5 [&>svg]:shrink-0",
+                  t.id === value
+                    ? "bg-panel text-fg shadow-sm shadow-black/20 ring-1 ring-line [&>svg]:text-accent"
+                    : "text-muted hover:text-fg hover:bg-panel-3/60 [&>svg]:text-faint",
                 )}
               >
                 {t.icon}
                 {t.label}
                 {t.alert && <span className="size-1.5 rounded-full bg-warn" title={t.alert} />}
                 {t.dirty && <span className="size-1.5 rounded-full bg-accent" title="Unsaved changes" />}
-                {t.id === value && <span className="absolute inset-x-2 -bottom-px h-0.5 rounded bg-accent" />}
               </button>
             </Fragment>
           ))}
-          {shown.length === 0 && <span className="h-10 flex items-center text-[12px] text-faint">No section matches.</span>}
+          {shown.length === 0 && <span className="h-7 px-2.5 flex items-center text-[12px] text-faint">No section matches.</span>}
         </div>
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto">

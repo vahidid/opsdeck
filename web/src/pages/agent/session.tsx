@@ -638,8 +638,8 @@ function ClientNotice({ session, running, onStop, onMode }: { session: SessionIn
         <div className="text-[13px] font-medium">{session.client} works here through MCP</div>
         <div className="text-[11.5px] text-muted">
           Its tool calls show up above and wait here for your approval. To talk to it, use {session.client}. Manage its key in{" "}
-          <Link to="/settings" className="text-accent hover:underline">
-            App settings › Agent access
+          <Link to="/settings?tab=mcp" className="text-accent hover:underline">
+            App settings › Connected agents
           </Link>
           .
         </div>

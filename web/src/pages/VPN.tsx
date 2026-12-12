@@ -290,7 +290,7 @@ export function VPNPage() {
               ) : (
                 <>System-mode VPNs are off: opsdeck is not root and no elevation is set. </>
               )}{" "}
-              <Link to="/settings" className="text-accent hover:underline">
+              <Link to="/settings?tab=vpn" className="text-accent hover:underline">
                 Change in App settings
               </Link>
             </div>

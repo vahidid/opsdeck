@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { open } from "./fixture";
 
 test("connect an outside agent: the key is shown once and can be revoked", async ({ page }) => {
-  await open(page, "/settings");
+  await open(page, "/settings?tab=mcp");
   await page.getByRole("button", { name: "Connect an agent" }).click();
   const dialog = page.getByRole("dialog");
   // by hand: opsdeck shows the key and the setup instead of writing a config

@@ -105,7 +105,7 @@ test("settings: local agents", async ({ page }) => {
 });
 
 test("agent access", async ({ page }) => {
-  await open(page, "/settings");
+  await open(page, "/settings?tab=mcp");
   await page.getByRole("button", { name: "Connect an agent" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: /Other \/ by hand/ }).click();

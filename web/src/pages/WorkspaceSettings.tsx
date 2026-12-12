@@ -8,6 +8,7 @@ import { Badge, Button, Card, ChipInput, FormField, IconButton, Input, PageHeade
 import { useConfirm, useToast } from "../components/overlay";
 import { SecretRefPicker } from "../components/VaultItemForm";
 import { HooksEditor } from "../components/HooksEditor";
+import { SettingsLayout, useSettingsTab, type SettingsTab } from "../components/SettingsLayout";
 import { useAsync } from "../hooks";
 import { WORKSPACE_COLORS } from "../lib/format";
 import { saveFile } from "../lib/desktop";
@@ -26,7 +27,11 @@ function normWorkspace(workspace: Workspace): Workspace {
   };
 }
 
+type WsTab = "general" | "agent" | "permissions" | "mcp" | "advanced";
+const WS_TABS: readonly WsTab[] = ["general", "agent", "permissions", "mcp", "advanced"];
+
 export function WorkspaceSettingsPage() {
+  const [tab, setTab] = useSettingsTab(WS_TABS, "general");
   const { name: ws, workspace, reload } = useWs();
   const { reloadWorkspaces } = useApp();
   const [w, setW] = useState<Workspace | null>(null);
@@ -89,219 +94,292 @@ export function WorkspaceSettingsPage() {
   const setRule = (i: number, r: Partial<PermissionRule>) => setW({ ...w, permissions: { rules: w.permissions.rules.map((x, j) => (j === i ? { ...x, ...r } : x)) } });
   const setMcp = (i: number, m: Partial<McpServer>) => setW({ ...w, mcpServers: w.mcpServers.map((x, j) => (j === i ? { ...x, ...m } : x)) });
 
-  return (
-    <div className="flex-1 overflow-y-auto">
-      <PageHeader
-        icon={<Settings />}
-        title="Workspace settings"
-        subtitle={<span className="font-mono text-xs">{w.path}</span>}
-        actions={
-          <Button variant="primary" icon={<Save className="size-4" />} onClick={save} loading={saving} disabled={!dirty}>
-            Save changes
-          </Button>
-        }
-      />
-      <div className="px-5 pb-8 space-y-4 max-w-4xl">
-        <Card title="General">
-          <div className="grid grid-cols-2 gap-3">
-            <FormField label="Title">
-              <Input value={w.title} onChange={(e) => setW({ ...w, title: e.target.value })} />
-            </FormField>
-            <FormField label="Name" help="Immutable identifier">
-              <Input mono value={w.name} disabled />
-            </FormField>
-          </div>
-          <FormField label="Description" className="mt-3">
-            <Textarea value={w.description} onChange={(e) => setW({ ...w, description: e.target.value })} className="min-h-14" />
-          </FormField>
-          <div className="grid grid-cols-2 gap-3 mt-3">
-            <div>
-              <div className="text-xs font-medium text-muted mb-1.5">Color</div>
-              <div className="flex gap-1.5 flex-wrap">
-                {WORKSPACE_COLORS.map((c) => (
-                  <button
-                    key={c}
-                    onClick={() => setW({ ...w, color: c })}
-                    className={cx("size-6 rounded-md", w.color === c && "ring-2 ring-offset-2 ring-offset-panel ring-fg")}
-                    style={{ background: c }}
-                  />
-                ))}
-              </div>
-            </div>
-            <FormField label="Tags">
-              <ChipInput value={w.tags} onChange={(t) => setW({ ...w, tags: t })} />
-            </FormField>
-          </div>
-        </Card>
+  const base = normWorkspace(workspace!);
+  const changed = (...pick: ((x: Workspace) => unknown)[]) => pick.some((f) => JSON.stringify(f(w)) !== JSON.stringify(f(base)));
+  const untrusted = (w.untrustedHooks ?? []).length;
+  const mcpErrors = (mcp.data ?? []).filter((s) => s.error).length;
+  const tabs: SettingsTab<WsTab>[] = [
+    {
+      id: "general",
+      label: "General",
+      icon: <Settings />,
+      description: "Name, environments and the defaults for connecting to hosts.",
+      keywords: "title name description color tags environments prod protected ssh user credential key login",
+      dirty: changed(
+        (x) => [x.title, x.description, x.color, x.tags, x.environments],
+        (x) => [x.settings.defaultUser, x.settings.defaultAuth],
+      ),
+    },
+    {
+      id: "agent",
+      label: "Agent",
+      icon: <Bot />,
+      description: "Models, web access, subagents, slash commands and hooks for this workspace's agent sessions.",
+      keywords: "model models allowed local default web access search vpn proxy subagents slash commands hooks trust",
+      dirty: changed((x) => [x.settings.defaultModel, x.settings.web, x.settings.webVia, x.settings.models, x.hooks]),
+      alert: untrusted ? `${untrusted} untrusted hook${untrusted > 1 ? "s" : ""}` : undefined,
+    },
+    {
+      id: "permissions",
+      label: "Permissions",
+      icon: <ShieldAlert />,
+      description: "Rules that allow, ask or deny the agent's tool calls in this workspace.",
+      keywords: "permission rules allow ask deny risk destructive approvals match",
+      dirty: changed((x) => x.permissions),
+    },
+    {
+      id: "mcp",
+      label: "MCP servers",
+      icon: <Plug />,
+      description: "External tools for the agent in this workspace.",
+      keywords: "mcp servers tools stdio npx environment trust",
+      dirty: changed((x) => x.mcpServers),
+      alert: mcpErrors ? `${mcpErrors} server${mcpErrors > 1 ? "s" : ""} with an error` : undefined,
+    },
+    {
+      id: "advanced",
+      label: "Export & delete",
+      icon: <Download />,
+      description: "Move this workspace to another machine, or delete it.",
+      keywords: "export backup file password import delete remove danger",
+    },
+  ];
 
-        <Card
-          title="Environments"
+  return (
+    <SettingsLayout
+      tabs={tabs}
+      value={tab}
+      onChange={setTab}
+      header={
+        <PageHeader
+          icon={<Settings />}
+          title="Workspace settings"
+          subtitle={<span className="font-mono text-xs">{w.path}</span>}
           actions={
-            <Button size="xs" variant="ghost" icon={<Plus className="size-3" />} onClick={() => setW({ ...w, environments: [...w.environments, { name: "", protected: false }] })}>
-              Add
+            <Button variant="primary" icon={<Save className="size-4" />} onClick={save} loading={saving} disabled={!dirty}>
+              Save changes
             </Button>
           }
-        >
-          <div className="text-xs text-muted mb-3">Protected environments always require approval for agent changes, and destructive actions there are blocked.</div>
-          <div className="space-y-2">
-            {w.environments.map((e, i) => (
-              <div key={i} className="flex items-center gap-3">
-                <Input
-                  mono
-                  value={e.name}
-                  onChange={(ev) => setW({ ...w, environments: w.environments.map((x, j) => (j === i ? { ...x, name: ev.target.value } : x)) })}
-                  placeholder="prod"
-                  className="w-56"
-                />
-                <Toggle
-                  checked={e.protected}
-                  onChange={(v) => setW({ ...w, environments: w.environments.map((x, j) => (j === i ? { ...x, protected: v } : x)) })}
-                  label={e.protected ? <span className="text-err">protected</span> : "protected"}
-                />
-                <div className="flex-1" />
-                <IconButton title="Remove" onClick={() => setW({ ...w, environments: w.environments.filter((_, j) => j !== i) })}>
-                  <Trash2 className="size-3.5" />
-                </IconButton>
+        />
+      }
+    >
+      {tab === "general" && (
+        <>
+          <Card title="General">
+            <div className="grid grid-cols-2 gap-3">
+              <FormField label="Title">
+                <Input value={w.title} onChange={(e) => setW({ ...w, title: e.target.value })} />
+              </FormField>
+              <FormField label="Name" help="Immutable identifier">
+                <Input mono value={w.name} disabled />
+              </FormField>
+            </div>
+            <FormField label="Description" className="mt-3">
+              <Textarea value={w.description} onChange={(e) => setW({ ...w, description: e.target.value })} className="min-h-14" />
+            </FormField>
+            <div className="grid grid-cols-2 gap-3 mt-3">
+              <div>
+                <div className="text-xs font-medium text-muted mb-1.5">Color</div>
+                <div className="flex gap-1.5 flex-wrap">
+                  {WORKSPACE_COLORS.map((c) => (
+                    <button
+                      key={c}
+                      onClick={() => setW({ ...w, color: c })}
+                      className={cx("size-6 rounded-md", w.color === c && "ring-2 ring-offset-2 ring-offset-panel ring-fg")}
+                      style={{ background: c }}
+                    />
+                  ))}
+                </div>
               </div>
-            ))}
-          </div>
-        </Card>
+              <FormField label="Tags">
+                <ChipInput value={w.tags} onChange={(t) => setW({ ...w, tags: t })} />
+              </FormField>
+            </div>
+          </Card>
 
-        <Card title="Defaults">
-          <div className="grid grid-cols-2 gap-3">
-            <FormField label="Default SSH user">
-              <Input mono value={w.settings.defaultUser} onChange={(e) => setW({ ...w, settings: { ...w.settings, defaultUser: e.target.value } })} placeholder="deploy" />
-            </FormField>
-            <FormField label="Default agent model">
-              <Select value={w.settings.defaultModel} onChange={(e) => setW({ ...w, settings: { ...w.settings, defaultModel: e.target.value } })} className="font-mono text-xs">
-                <option value="">— app default —</option>
-                {(models.data ?? []).map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.label || m.id}
-                  </option>
-                ))}
-              </Select>
-            </FormField>
-          </div>
-          <div className="mt-3">
-            <div className="text-xs font-medium text-muted mb-1">Default credential (used by hosts without their own)</div>
-            <SecretRefPicker value={w.settings.defaultAuth} onChange={(v) => setW({ ...w, settings: { ...w.settings, defaultAuth: v } })} ws={ws} itemTypes={["ssh-key", "login"]} />
-          </div>
-        </Card>
+          <Card
+            title="Environments"
+            actions={
+              <Button size="xs" variant="ghost" icon={<Plus className="size-3" />} onClick={() => setW({ ...w, environments: [...w.environments, { name: "", protected: false }] })}>
+                Add
+              </Button>
+            }
+          >
+            <div className="text-xs text-muted mb-3">Protected environments always require approval for agent changes, and destructive actions there are blocked.</div>
+            <div className="space-y-2">
+              {w.environments.map((e, i) => (
+                <div key={i} className="flex items-center gap-3">
+                  <Input
+                    mono
+                    value={e.name}
+                    onChange={(ev) => setW({ ...w, environments: w.environments.map((x, j) => (j === i ? { ...x, name: ev.target.value } : x)) })}
+                    placeholder="prod"
+                    className="w-56"
+                  />
+                  <Toggle
+                    checked={e.protected}
+                    onChange={(v) => setW({ ...w, environments: w.environments.map((x, j) => (j === i ? { ...x, protected: v } : x)) })}
+                    label={e.protected ? <span className="text-err">protected</span> : "protected"}
+                  />
+                  <div className="flex-1" />
+                  <IconButton title="Remove" onClick={() => setW({ ...w, environments: w.environments.filter((_, j) => j !== i) })}>
+                    <Trash2 className="size-3.5" />
+                  </IconButton>
+                </div>
+              ))}
+            </div>
+          </Card>
 
-        <Card
-          title={
-            <>
-              <Bot className="size-4 text-muted" /> Agent
-            </>
-          }
-        >
-          <div className="grid grid-cols-2 gap-3">
-            <FormField label="Web access" help="Search the web and read pages (vendor docs, CVEs, release notes). Default: App settings → Web access; off when only local models are allowed.">
-              <Select value={w.settings.web ?? ""} onChange={(e) => setW({ ...w, settings: { ...w.settings, web: e.target.value as Workspace["settings"]["web"] } })}>
-                <option value="">App default{harness.data ? ` (now ${harness.data.web === "fetch" ? "search & read" : harness.data.web})` : ""}</option>
-                <option value="off">Off</option>
-                <option value="search">Search only</option>
-                <option value="fetch">Search & read pages</option>
-              </Select>
+          <Card title="Connection defaults">
+            <div className="grid grid-cols-2 gap-3">
+              <FormField label="Default SSH user">
+                <Input mono value={w.settings.defaultUser} onChange={(e) => setW({ ...w, settings: { ...w.settings, defaultUser: e.target.value } })} placeholder="deploy" />
+              </FormField>
+            </div>
+            <div className="mt-3">
+              <div className="text-xs font-medium text-muted mb-1">Default credential (used by hosts without their own)</div>
+              <SecretRefPicker value={w.settings.defaultAuth} onChange={(v) => setW({ ...w, settings: { ...w.settings, defaultAuth: v } })} ws={ws} itemTypes={["ssh-key", "login"]} />
+            </div>
+          </Card>
+        </>
+      )}
+
+      {tab === "agent" && (
+        <>
+          <Card
+            title={
+              <>
+                <Bot className="size-4 text-muted" /> Models and web access
+              </>
+            }
+          >
+            <div className="grid grid-cols-2 gap-3 mb-3">
+              <FormField label="Default agent model">
+                <Select value={w.settings.defaultModel} onChange={(e) => setW({ ...w, settings: { ...w.settings, defaultModel: e.target.value } })} className="font-mono text-xs">
+                  <option value="">— app default —</option>
+                  {(models.data ?? []).map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.label || m.id}
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <FormField label="Web access" help="Search the web and read pages (vendor docs, CVEs, release notes). Default: App settings → Web access; off when only local models are allowed.">
+                <Select value={w.settings.web ?? ""} onChange={(e) => setW({ ...w, settings: { ...w.settings, web: e.target.value as Workspace["settings"]["web"] } })}>
+                  <option value="">App default{harness.data ? ` (now ${harness.data.web === "fetch" ? "search & read" : harness.data.web})` : ""}</option>
+                  <option value="off">Off</option>
+                  <option value="search">Search only</option>
+                  <option value="fetch">Search & read pages</option>
+                </Select>
+              </FormField>
+              <FormField label="Web requests through" help="One of this workspace's VPNs or proxies, e.g. where sites are only reachable from the office network.">
+                <Select value={w.settings.webVia ?? ""} onChange={(e) => setW({ ...w, settings: { ...w.settings, webVia: e.target.value } })} disabled={w.settings.web === "off"}>
+                  <option value="">— direct (or the App settings proxy) —</option>
+                  {networks.map((n) => (
+                    <option key={n.name} value={`network/${n.name}`}>
+                      {n.name} ({n.kind})
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
+            </div>
+            <FormField label="Allowed models" className="mt-3" help="Sessions of this workspace may only use these (patterns like ollama/* or anthropic/claude-*). Only local models: nothing leaves this computer, and web access defaults to off.">
+              <ChipInput mono value={w.settings.models ?? []} onChange={(v) => setW({ ...w, settings: { ...w.settings, models: v } })} placeholder="any model" />
             </FormField>
-            <FormField label="Web requests through" help="One of this workspace's VPNs or proxies, e.g. where sites are only reachable from the office network.">
-              <Select value={w.settings.webVia ?? ""} onChange={(e) => setW({ ...w, settings: { ...w.settings, webVia: e.target.value } })} disabled={w.settings.web === "off"}>
-                <option value="">— direct (or the App settings proxy) —</option>
-                {networks.map((n) => (
-                  <option key={n.name} value={`network/${n.name}`}>
-                    {n.name} ({n.kind})
-                  </option>
-                ))}
-              </Select>
-            </FormField>
-          </div>
-          <FormField label="Allowed models" className="mt-3" help="Sessions of this workspace may only use these (patterns like ollama/* or anthropic/claude-*). Only local models: nothing leaves this computer, and web access defaults to off.">
-            <ChipInput mono value={w.settings.models ?? []} onChange={(v) => setW({ ...w, settings: { ...w.settings, models: v } })} placeholder="any model" />
-          </FormField>
-          {harness.data && (harness.data.subagents.length > 0 || harness.data.commands.length > 0) && (
-            <div className="mt-3 grid grid-cols-2 gap-3">
-              <div className="rounded-lg border border-line bg-panel-2 p-3">
-                <div className="text-xs font-medium text-muted mb-1.5 flex items-center gap-1.5">
-                  <Bot className="size-3.5" /> Subagents
-                </div>
-                {harness.data.subagents.map((a) => (
-                  <div key={a.name} className="text-[12px] flex items-baseline gap-1.5">
-                    <span className="font-mono font-medium shrink-0">{a.name}</span>
-                    <span className={cx("text-[10.5px] whitespace-nowrap shrink-0", a.readOnly ? "text-info" : "text-warn")}>{a.readOnly ? "read-only" : "changes"}</span>
-                    <span className="text-muted truncate min-w-0" title={a.description}>
-                      {a.description}
-                    </span>
+            {harness.data && (harness.data.subagents.length > 0 || harness.data.commands.length > 0) && (
+              <div className="mt-3 grid grid-cols-2 gap-3">
+                <div className="rounded-lg border border-line bg-panel-2 p-3">
+                  <div className="text-xs font-medium text-muted mb-1.5 flex items-center gap-1.5">
+                    <Bot className="size-3.5" /> Subagents
                   </div>
-                ))}
-                <div className="text-[11px] text-faint mt-1.5">
-                  Add your own as <span className="font-mono">agents/&lt;name&gt;.md</span> (Docs page).
-                </div>
-              </div>
-              <div className="rounded-lg border border-line bg-panel-2 p-3">
-                <div className="text-xs font-medium text-muted mb-1.5 flex items-center gap-1.5">
-                  <ScrollText className="size-3.5" /> Slash commands
-                </div>
-                {harness.data.commands.length === 0 && <div className="text-[12px] text-faint">None yet.</div>}
-                {harness.data.commands.map((c) => (
-                  <div key={c.name} className="text-[12px] flex items-baseline gap-1.5">
-                    <span className="font-mono font-medium shrink-0">/{c.name}</span>
-                    {c.argumentHint && <span className="font-mono text-faint whitespace-nowrap shrink-0">{c.argumentHint}</span>}
-                    <span className="text-muted truncate min-w-0" title={c.description}>
-                      {c.description}
-                    </span>
+                  {harness.data.subagents.map((a) => (
+                    <div key={a.name} className="text-[12px] flex items-baseline gap-1.5">
+                      <span className="font-mono font-medium shrink-0">{a.name}</span>
+                      <span className={cx("text-[10.5px] whitespace-nowrap shrink-0", a.readOnly ? "text-info" : "text-warn")}>{a.readOnly ? "read-only" : "changes"}</span>
+                      <span className="text-muted truncate min-w-0" title={a.description}>
+                        {a.description}
+                      </span>
+                    </div>
+                  ))}
+                  <div className="text-[11px] text-faint mt-1.5">
+                    Add your own as <span className="font-mono">agents/&lt;name&gt;.md</span> (Docs page).
                   </div>
-                ))}
-                <div className="text-[11px] text-faint mt-1.5">
-                  Prompt templates in <span className="font-mono">commands/&lt;name&gt;.md</span>; <span className="font-mono">$ARGUMENTS</span> is what follows the command.
                 </div>
-              </div>
-            </div>
-          )}
-          <div className="border-t border-line mt-4 pt-4">
-            <div className="text-[13px] font-medium mb-1 flex items-center gap-1.5">
-              <Webhook className="size-3.5 text-muted" /> Workspace hooks
-            </div>
-            <div className="text-xs text-muted mb-3">
-              Commands around the agent&apos;s tool calls, shared with the workspace (they are in <span className="font-mono">workspace.yaml</span>). Hooks that came with the
-              folder — a clone, a pull — run only after you trust them on this machine; the ones you add here are trusted.
-            </div>
-            {(w.untrustedHooks ?? []).length > 0 && (
-              <div className="mb-3 flex items-center gap-2 rounded-md border border-warn/40 bg-warn/10 p-2 text-[12px]">
-                <span className="flex-1">
-                  {w.untrustedHooks!.length > 1
-                    ? `${w.untrustedHooks!.length} hooks came from the workspace files and do not run. Trusting them lets opsdeck run their commands on this machine.`
-                    : "1 hook came from the workspace files and does not run. Trusting it lets opsdeck run its command on this machine."}
-                </span>
-                <Button
-                  size="xs"
-                  disabled={dirty}
-                  title={dirty ? "Save your changes first" : undefined}
-                  onClick={async () => {
-                    try {
-                      await api.trustHooks(ws);
-                      await reload();
-                      toast.success("Hooks trusted");
-                    } catch (err) {
-                      toast.error("Trust failed", errMsg(err));
-                    }
-                  }}
-                >
-                  Trust hooks
-                </Button>
+                <div className="rounded-lg border border-line bg-panel-2 p-3">
+                  <div className="text-xs font-medium text-muted mb-1.5 flex items-center gap-1.5">
+                    <ScrollText className="size-3.5" /> Slash commands
+                  </div>
+                  {harness.data.commands.length === 0 && <div className="text-[12px] text-faint">None yet.</div>}
+                  {harness.data.commands.map((c) => (
+                    <div key={c.name} className="text-[12px] flex items-baseline gap-1.5">
+                      <span className="font-mono font-medium shrink-0">/{c.name}</span>
+                      {c.argumentHint && <span className="font-mono text-faint whitespace-nowrap shrink-0">{c.argumentHint}</span>}
+                      <span className="text-muted truncate min-w-0" title={c.description}>
+                        {c.description}
+                      </span>
+                    </div>
+                  ))}
+                  <div className="text-[11px] text-faint mt-1.5">
+                    Prompt templates in <span className="font-mono">commands/&lt;name&gt;.md</span>; <span className="font-mono">$ARGUMENTS</span> is what follows the command.
+                  </div>
+                </div>
               </div>
             )}
-            <HooksEditor
-              hooks={w.hooks ?? []}
-              onChange={(hooks) => setW({ ...w, hooks })}
-              untrusted={w.untrustedHooks}
-              runs={workspace?.hookRuns ?? undefined}
-              trust
-              environments={w.environments.map((e) => e.name)}
-            />
-          </div>
-        </Card>
+          </Card>
 
+          <Card
+            title={
+              <>
+                <Webhook className="size-4 text-muted" /> Workspace hooks
+              </>
+            }
+          >
+            <div>
+              <div className="text-xs text-muted mb-3">
+                Commands around the agent&apos;s tool calls, shared with the workspace (they are in <span className="font-mono">workspace.yaml</span>). Hooks that came with the
+                folder — a clone, a pull — run only after you trust them on this machine; the ones you add here are trusted.
+              </div>
+              {(w.untrustedHooks ?? []).length > 0 && (
+                <div className="mb-3 flex items-center gap-2 rounded-md border border-warn/40 bg-warn/10 p-2 text-[12px]">
+                  <span className="flex-1">
+                    {w.untrustedHooks!.length > 1
+                      ? `${w.untrustedHooks!.length} hooks came from the workspace files and do not run. Trusting them lets opsdeck run their commands on this machine.`
+                      : "1 hook came from the workspace files and does not run. Trusting it lets opsdeck run its command on this machine."}
+                  </span>
+                  <Button
+                    size="xs"
+                    disabled={dirty}
+                    title={dirty ? "Save your changes first" : undefined}
+                    onClick={async () => {
+                      try {
+                        await api.trustHooks(ws);
+                        await reload();
+                        toast.success("Hooks trusted");
+                      } catch (err) {
+                        toast.error("Trust failed", errMsg(err));
+                      }
+                    }}
+                  >
+                    Trust hooks
+                  </Button>
+                </div>
+              )}
+              <HooksEditor
+                hooks={w.hooks ?? []}
+                onChange={(hooks) => setW({ ...w, hooks })}
+                untrusted={w.untrustedHooks}
+                runs={workspace?.hookRuns ?? undefined}
+                trust
+                environments={w.environments.map((e) => e.name)}
+              />
+            </div>
+          </Card>
+        </>
+      )}
+
+      {tab === "permissions" && (
         <Card
           title={
             <>
@@ -355,7 +433,9 @@ export function WorkspaceSettingsPage() {
             ))}
           </div>
         </Card>
+      )}
 
+      {tab === "mcp" && (
         <Card
           title={
             <>
@@ -433,21 +513,26 @@ export function WorkspaceSettingsPage() {
                 </div>
               );
             })}
+            {w.mcpServers.length === 0 && <div className="text-xs text-faint">No MCP servers.</div>}
           </div>
         </Card>
+      )}
 
-        <ExportCard ws={ws} />
+      {tab === "advanced" && (
+        <>
+          <ExportCard ws={ws} />
 
-        <Card title={<span className="text-err">Danger zone</span>} className="border-err/30">
-          <div className="flex items-center justify-between gap-4">
-            <div className="text-xs text-muted">Delete this workspace, its local state and its vault scope. This cannot be undone.</div>
-            <Button variant="danger" icon={<Trash2 className="size-3.5" />} onClick={remove}>
-              Delete workspace
-            </Button>
-          </div>
-        </Card>
-      </div>
-    </div>
+          <Card title={<span className="text-err">Danger zone</span>} className="border-err/30">
+            <div className="flex items-center justify-between gap-4">
+              <div className="text-xs text-muted">Delete this workspace, its local state and its vault scope. This cannot be undone.</div>
+              <Button variant="danger" icon={<Trash2 className="size-3.5" />} onClick={remove}>
+                Delete workspace
+              </Button>
+            </div>
+          </Card>
+        </>
+      )}
+    </SettingsLayout>
   );
 }
 

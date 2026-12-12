@@ -16,7 +16,7 @@ before it changes anything, prefer the specific tools, expect approvals, and lea
 
 ## 1. Connect in one click
 
-In opsdeck open **App settings › Agent access (MCP) › Connect an agent**. opsdeck shows the
+In opsdeck open **App settings › Connected agents › Connect an agent**. opsdeck shows the
 agents it can set up and which of them it found on this computer. Pick one, the workspace
 and a mode, and click **Connect**: opsdeck makes an access key and writes the server
 (`opsdeck-<workspace>`) with that key into the agent's own configuration, and, if you leave
@@ -255,7 +255,7 @@ agent's own privacy terms apply to what it sends to its model.
 
 | Message | What to do |
 |---|---|
-| *invalid or revoked opsdeck access key* | rotate the key (↻) in App settings › Agent access, or connect the agent again |
+| *invalid or revoked opsdeck access key* | rotate the key (↻) in App settings › Connected agents, or connect the agent again |
 | the key shows *missing from …* | the agent's config lost the entry: click **Repair** |
 | *opsdeck is not running at …* | open the opsdeck app or run `opsdeck serve` |
 | *opsdeck is locked* | unlock opsdeck; the vault locks itself after idle time (App settings › Security) |

@@ -58,7 +58,7 @@ change the workflow.
 
 `internal/update` asks the GitHub API for the latest release
 (`/repos/vahidid/opsdeck/releases/latest`), at most once an hour, and the UI asks the
-server every few hours. *App settings → Updates* turns the automatic check off (`updates:
+server every few hours. *App settings → General → Updates* turns the automatic check off (`updates:
 noCheck: true` in `config.yaml`) and has *Check now*. When a newer version is out, the
 sidebar shows *Update available*. The update dialog shows the release notes and installs
 the update.

@@ -312,7 +312,7 @@ export function NoModels() {
       }
     >
       Add an Anthropic or OpenAI-compatible provider (OpenAI, OpenRouter, Ollama, LM Studio…), or use Claude Code, Codex or another agent you already have: connect it under
-      App settings › Agent access. API keys are stored in your vault. Everything else in opsdeck works without a model.
+      App settings › Models. API keys are stored in your vault. Everything else in opsdeck works without a model.
     </EmptyState>
   );
 }
